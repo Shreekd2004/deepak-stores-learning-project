@@ -18,6 +18,62 @@
 6. Commit a single logical change with an imperative message, for example `Add product catalogue endpoint`.
 7. Write a short note in the pull request or issue: what changed, how it was tested, and what remains.
 
+## Python Tooling
+
+Use `uv` for all Python dependency and environment management. Do not use `pip`, `venv`, Poetry, or Conda for this project.
+
+For the backend, use `uv` to create the project, add dependencies, synchronise the environment, and run tools:
+
+```bash
+uv init --python 3.12
+uv add fastapi "uvicorn[standard]"
+uv add --dev ruff mypy pre-commit
+uv sync --all-groups
+uv run ruff check app
+uv run mypy app
+```
+
+## Pre-commit Checks
+
+Install pre-commit hooks before the first backend commit. Hooks must run Ruff linting and formatting, then strict MyPy checks. Fix failures before committing; do not bypass hooks with `--no-verify`.
+
+Create `.pre-commit-config.yaml` in the repository root:
+
+```yaml
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-yaml
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.11.0
+    hooks:
+      - id: ruff
+        args: [--fix]
+      - id: ruff-format
+
+  - repo: local
+    hooks:
+      - id: mypy
+        name: mypy
+        entry: uv run --directory backend mypy app
+        language: system
+        types: [python]
+        pass_filenames: false
+```
+
+Install and run the hooks with `uv`:
+
+```bash
+uv run --directory backend pre-commit install
+uv run --directory backend pre-commit run --all-files
+```
+
+Configure MyPy with `strict = true` in `backend/pyproject.toml`. Every function must have typed parameters and a return type. Avoid `Any`; use precise types, protocols, generics, and type narrowing where needed.
+
 ## When blocked
 
 1. Reduce the problem to the smallest reproducible case.
