@@ -1,0 +1,48 @@
+from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class ProductCreate(BaseModel):
+    category_id: int
+    name: str = Field(min_length=1, max_length=150)
+    slug: str = Field(min_length=1, max_length=150)
+    description: str | None = None
+    sku: str = Field(min_length=1, max_length=100)
+    price: int = Field(ge=0)
+    stock_quantity: int = Field(ge=0)
+
+
+class ProductUpdate(BaseModel):
+    category_id: int | None = None
+    name: str | None = Field(default=None, min_length=1, max_length=150)
+    slug: str | None = Field(default=None, min_length=1, max_length=150)
+    description: str | None = None
+    sku: str | None = Field(default=None, min_length=1, max_length=100)
+    price: int | None = Field(default=None, ge=0)
+    stock_quantity: int | None = Field(default=None, ge=0)
+    is_active: bool | None = None
+
+
+class ProductResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    category_id: int
+    name: str
+    slug: str
+    description: str | None
+    sku: str
+    price: int
+    stock_quantity: int
+    is_active: bool
+    created_at: datetime
+    updated_at: datetime
+
+
+class ProductListResponse(BaseModel):
+    items: list[ProductResponse]
+    page: int
+    page_size: int
+    total: int
+    total_pages: int
