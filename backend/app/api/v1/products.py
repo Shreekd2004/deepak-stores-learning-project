@@ -8,8 +8,10 @@ from app.schemas.product import (
     ProductResponse,
     ProductUpdate,
 )
+
 from app.services.product_service import (
     create_product,
+    delete_product,
     get_product,
     get_products,
     update_product,
@@ -86,10 +88,39 @@ def update_product_endpoint(
     product_data: ProductUpdate,
     db: Session = Depends(get_db),
 ):
-    product = update_product(
+    try:
+        product = update_product(
+            db=db,
+            product_id=product_id,
+            product_data=product_data,
+        )
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
+        )
+
+    if product is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Product not found",
+        )
+
+    return product
+
+
+@router.delete(
+    "/{product_id}",
+    response_model=ProductResponse,
+)
+def delete_product_endpoint(
+    product_id: int,
+    db: Session = Depends(get_db),
+):
+    product = delete_product(
         db=db,
         product_id=product_id,
-        product_data=product_data,
     )
 
     if product is None:

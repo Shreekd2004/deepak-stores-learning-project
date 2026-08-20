@@ -35,7 +35,9 @@ def get_products(
     min_price: int | None = None,
     max_price: int | None = None,
 ):
-    statement = select(Product)
+    statement = select(Product).where(
+        Product.is_active == True
+    )
 
     # Category filter
     if category_id is not None:
@@ -107,7 +109,8 @@ def get_product(
     product_id: int,
 ) -> Product | None:
     statement = select(Product).where(
-        Product.id == product_id
+        Product.id == product_id,
+        Product.is_active == True,
     )
 
     result = db.execute(statement)
@@ -129,8 +132,49 @@ def update_product(
         exclude_unset=True
     )
 
+    # Check duplicate slug
+    if "slug" in update_data:
+        existing_product = db.scalar(
+            select(Product).where(
+                Product.slug == update_data["slug"],
+                Product.id != product_id,
+            )
+        )
+
+        if existing_product is not None:
+            raise ValueError("Slug already exists")
+
+    # Check duplicate SKU
+    if "sku" in update_data:
+        existing_product = db.scalar(
+            select(Product).where(
+                Product.sku == update_data["sku"],
+                Product.id != product_id,
+            )
+        )
+
+        if existing_product is not None:
+            raise ValueError("SKU already exists")
+
     for field, value in update_data.items():
         setattr(product, field, value)
+
+    db.commit()
+    db.refresh(product)
+
+    return product
+
+
+def delete_product(
+    db: Session,
+    product_id: int,
+) -> Product | None:
+    product = get_product(db, product_id)
+
+    if product is None:
+        return None
+
+    product.is_active = False
 
     db.commit()
     db.refresh(product)
