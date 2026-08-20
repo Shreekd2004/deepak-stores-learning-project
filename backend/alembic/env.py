@@ -8,8 +8,7 @@ from sqlalchemy import pool
 from alembic import context
 
 from app.db.database import Base
-from app.models import Category, Product, User
-
+from app.models import Category, Order, OrderItem, Product, User
 from app.core.config import DATABASE_URL
 
 
