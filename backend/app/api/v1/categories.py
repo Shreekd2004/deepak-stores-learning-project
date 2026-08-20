@@ -17,6 +17,9 @@ from app.services.category_service import (
     update_category,
 )
 
+from app.core.dependencies import require_admin
+from app.models.user import User
+
 router = APIRouter(
     prefix="/categories",
     tags=["Categories"],
@@ -31,6 +34,7 @@ router = APIRouter(
 def create_category_endpoint(
     category_data: CategoryCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
 ):
     try:
         return create_category(db, category_data)
@@ -79,6 +83,7 @@ def update_category_endpoint(
     category_id: int,
     category_data: CategoryUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
 ):
     try:
         category = update_category(
@@ -109,6 +114,7 @@ def update_category_endpoint(
 def delete_category_endpoint(
     category_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
 ):
     category = delete_category(
         db=db,

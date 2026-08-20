@@ -2,6 +2,7 @@ from fastapi import FastAPI
 
 from app.api.v1.products import router as products_router
 from app.api.v1.categories import router as categories_router
+from app.api.v1.auth import router as auth_router
 
 app = FastAPI(
     title="Deepak Stores API",
@@ -28,3 +29,8 @@ app.include_router(
 @app.get("/health")
 def health_check():
     return {"status": "ok"}
+
+app.include_router(
+    auth_router,
+    prefix="/api/v1",
+)

@@ -17,6 +17,9 @@ from app.services.product_service import (
     update_product,
 )
 
+from app.core.dependencies import require_admin
+from app.models.user import User
+
 
 router = APIRouter(
     prefix="/products",
@@ -32,6 +35,7 @@ router = APIRouter(
 def create_product_endpoint(
     product_data: ProductCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
 ):
     return create_product(db, product_data)
 
@@ -87,6 +91,7 @@ def update_product_endpoint(
     product_id: int,
     product_data: ProductUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
 ):
     try:
         product = update_product(
@@ -117,6 +122,7 @@ def update_product_endpoint(
 def delete_product_endpoint(
     product_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
 ):
     product = delete_product(
         db=db,
