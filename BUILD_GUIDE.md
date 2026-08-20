@@ -27,15 +27,15 @@ For the backend, use `uv` to create the project, add dependencies, synchronise t
 ```bash
 uv init --python 3.12
 uv add fastapi "uvicorn[standard]"
-uv add --dev ruff mypy pre-commit
+uv add --dev ruff ty pre-commit
 uv sync --all-groups
 uv run ruff check app
-uv run mypy app
+uv run ty check
 ```
 
 ## Pre-commit Checks
 
-Install pre-commit hooks before the first backend commit. Hooks must run Ruff linting and formatting, then strict MyPy checks. Fix failures before committing; do not bypass hooks with `--no-verify`.
+Install pre-commit hooks before the first backend commit. Hooks must run Ruff linting and formatting, then Ty checks. Fix failures before committing; do not bypass hooks with `--no-verify`.
 
 Create `.pre-commit-config.yaml` in the repository root:
 
@@ -57,9 +57,9 @@ repos:
 
   - repo: local
     hooks:
-      - id: mypy
-        name: mypy
-        entry: uv run --directory backend mypy app
+      - id: ty
+        name: ty
+        entry: uv run --directory backend ty check
         language: system
         types: [python]
         pass_filenames: false
@@ -72,7 +72,22 @@ uv run --directory backend pre-commit install
 uv run --directory backend pre-commit run --all-files
 ```
 
-Configure MyPy with `strict = true` in `backend/pyproject.toml`. Every function must have typed parameters and a return type. Avoid `Any`; use precise types, protocols, generics, and type narrowing where needed.
+Configure Ty in `backend/pyproject.toml` for Python 3.12 and the `app` source root:
+
+```toml
+[tool.ty.environment]
+python-version = "3.12"
+root = ["."]
+
+[tool.ty.src]
+include = ["app"]
+
+[tool.ty.analysis]
+strict-equality-semantics = true
+strict-generic-narrowing = true
+```
+
+Ty must report no diagnostics. Every function must have typed parameters and a return type. Avoid `Any`; use precise types, protocols, generics, and type narrowing where needed.
 
 ## When blocked
 
