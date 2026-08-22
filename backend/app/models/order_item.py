@@ -1,9 +1,15 @@
 from datetime import datetime
+from typing import TYPE_CHECKING
 
 from sqlalchemy import DateTime, ForeignKey, Integer
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.time import utc_now
 from app.db.database import Base
+
+if TYPE_CHECKING:
+    from app.models.order import Order
+    from app.models.product import Product
 
 
 class OrderItem(Base):
@@ -40,7 +46,7 @@ class OrderItem(Base):
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
-        default=datetime.utcnow,
+        default=utc_now,
         nullable=False,
     )
 

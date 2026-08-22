@@ -1,22 +1,22 @@
-import os
+from pathlib import Path
 
-from dotenv import load_dotenv
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
-load_dotenv()
-
-
-DATABASE_URL = os.getenv("DATABASE_URL")
-
-if not DATABASE_URL:
-    raise RuntimeError("DATABASE_URL is not configured")
+BASE_DIR = Path(__file__).resolve().parents[3]
 
 
-JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY")
+class Settings(BaseSettings):
+    DATABASE_URL: str
+    JWT_SECRET_KEY: str
 
-if not JWT_SECRET_KEY:
-    raise RuntimeError("JWT_SECRET_KEY is not configured")
+    JWT_ALGORITHM: str = "HS256"
+    JWT_ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+
+    model_config = SettingsConfigDict(
+        env_file=BASE_DIR / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
 
 
-JWT_ALGORITHM = "HS256"
-
-JWT_ACCESS_TOKEN_EXPIRE_MINUTES = 30
+settings = Settings()

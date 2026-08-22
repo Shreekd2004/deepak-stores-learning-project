@@ -1,14 +1,14 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.dependencies import require_admin
 from app.db.database import get_db
-
+from app.models.user import User
 from app.schemas.category import (
     CategoryCreate,
     CategoryResponse,
     CategoryUpdate,
 )
-
 from app.services.category_service import (
     create_category,
     delete_category,
@@ -16,9 +16,6 @@ from app.services.category_service import (
     get_category,
     update_category,
 )
-
-from app.core.dependencies import require_admin
-from app.models.user import User
 
 router = APIRouter(
     prefix="/categories",
@@ -43,7 +40,7 @@ def create_category_endpoint(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(error),
-        )
+        ) from error
 
 
 @router.get(
@@ -96,7 +93,7 @@ def update_category_endpoint(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(error),
-        )
+        ) from error
 
     if category is None:
         raise HTTPException(

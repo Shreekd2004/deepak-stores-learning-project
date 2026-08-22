@@ -6,21 +6,16 @@ from app.core.security import (
     verify_password,
 )
 from app.models.user import User
-
 from app.schemas.auth import (
-    LoginRequest,
     RegisterRequest,
 )
+
 
 def register_user(
     db: Session,
     user_data: RegisterRequest,
 ) -> User:
-    existing_user = db.scalar(
-        select(User).where(
-            User.email == user_data.email
-        )
-    )
+    existing_user = db.scalar(select(User).where(User.email == user_data.email))
 
     if existing_user is not None:
         raise ValueError("Email already registered")
@@ -46,7 +41,7 @@ def authenticate_user(
     user = db.scalar(
         select(User).where(
             User.email == email,
-            User.is_active == True,
+            User.is_active,
         )
     )
 

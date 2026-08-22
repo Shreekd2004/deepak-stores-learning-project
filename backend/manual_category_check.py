@@ -1,7 +1,6 @@
 from app.db.database import SessionLocal
 from app.models.category import Category
 
-
 db = SessionLocal()
 
 try:

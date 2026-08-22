@@ -38,7 +38,8 @@ def create_order_endpoint(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=str(error),
-        )
+        ) from error
+
 
 @router.get(
     "",
@@ -52,6 +53,7 @@ def get_orders_endpoint(
         db=db,
         user_id=current_user.id,
     )
+
 
 @router.get(
     "/{order_id}",

@@ -35,65 +35,42 @@ def get_products(
     min_price: int | None = None,
     max_price: int | None = None,
 ):
-    statement = select(Product).where(
-        Product.is_active == True
-    )
+    statement = select(Product).where(Product.is_active)
 
     # Category filter
     if category_id is not None:
-        statement = statement.where(
-            Product.category_id == category_id
-        )
+        statement = statement.where(Product.category_id == category_id)
 
     # Search filter
     if search:
         search_pattern = f"%{search}%"
 
-        statement = statement.where(
-            Product.name.ilike(search_pattern)
-        )
+        statement = statement.where(Product.name.ilike(search_pattern))
 
     # Minimum price filter
     if min_price is not None:
-        statement = statement.where(
-            Product.price >= min_price
-        )
+        statement = statement.where(Product.price >= min_price)
 
     # Maximum price filter
     if max_price is not None:
-        statement = statement.where(
-            Product.price <= max_price
-        )
+        statement = statement.where(Product.price <= max_price)
 
     # Count matching products
-    count_statement = select(
-        func.count()
-    ).select_from(
-        statement.subquery()
-    )
+    count_statement = select(func.count()).select_from(statement.subquery())
 
     total = db.scalar(count_statement) or 0
 
     # Pagination
     offset = (page - 1) * page_size
 
-    statement = (
-        statement
-        .order_by(Product.id)
-        .offset(offset)
-        .limit(page_size)
-    )
+    statement = statement.order_by(Product.id).offset(offset).limit(page_size)
 
     result = db.execute(statement)
 
     products = list(result.scalars().all())
 
     # Calculate total pages
-    total_pages = (
-        (total + page_size - 1) // page_size
-        if total > 0
-        else 0
-    )
+    total_pages = (total + page_size - 1) // page_size if total > 0 else 0
 
     return {
         "items": products,
@@ -110,7 +87,7 @@ def get_product(
 ) -> Product | None:
     statement = select(Product).where(
         Product.id == product_id,
-        Product.is_active == True,
+        Product.is_active,
     )
 
     result = db.execute(statement)
@@ -128,9 +105,7 @@ def update_product(
     if product is None:
         return None
 
-    update_data = product_data.model_dump(
-        exclude_unset=True
-    )
+    update_data = product_data.model_dump(exclude_unset=True)
 
     # Check duplicate slug
     if "slug" in update_data:

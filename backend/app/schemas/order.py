@@ -14,6 +14,7 @@ class OrderCreate(BaseModel):
         min_length=1,
     )
 
+
 class OrderItemResponse(BaseModel):
     id: int
     product_id: int

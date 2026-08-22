@@ -4,14 +4,13 @@ from sqlalchemy.orm import Session
 from app.models.category import Category
 from app.schemas.category import CategoryCreate, CategoryUpdate
 
+
 def create_category(
     db: Session,
     category_data: CategoryCreate,
 ) -> Category:
     existing_category = db.scalar(
-        select(Category).where(
-            Category.slug == category_data.slug
-        )
+        select(Category).where(Category.slug == category_data.slug)
     )
 
     if existing_category is not None:
@@ -36,7 +35,7 @@ def get_category(
 ) -> Category | None:
     statement = select(Category).where(
         Category.id == category_id,
-        Category.is_active == True,
+        Category.is_active,
     )
 
     result = db.execute(statement)
@@ -47,11 +46,7 @@ def get_category(
 def get_categories(
     db: Session,
 ) -> list[Category]:
-    statement = (
-        select(Category)
-        .where(Category.is_active == True)
-        .order_by(Category.id)
-    )
+    statement = select(Category).where(Category.is_active).order_by(Category.id)
 
     result = db.execute(statement)
 
@@ -68,9 +63,7 @@ def update_category(
     if category is None:
         return None
 
-    update_data = category_data.model_dump(
-        exclude_unset=True
-    )
+    update_data = category_data.model_dump(exclude_unset=True)
 
     # Check duplicate slug
     if "slug" in update_data:

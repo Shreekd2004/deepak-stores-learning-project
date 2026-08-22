@@ -1,13 +1,9 @@
-from pwdlib import PasswordHash
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import jwt
+from pwdlib import PasswordHash
 
-from app.core.config import (
-    JWT_ACCESS_TOKEN_EXPIRE_MINUTES,
-    JWT_ALGORITHM,
-    JWT_SECRET_KEY,
-)
+from app.core.config import settings
 
 password_hash = PasswordHash.recommended()
 
@@ -25,11 +21,12 @@ def verify_password(
         hashed_password,
     )
 
+
 def create_access_token(
     user_id: int,
 ) -> str:
-    expire = datetime.now(timezone.utc) + timedelta(
-        minutes=JWT_ACCESS_TOKEN_EXPIRE_MINUTES
+    expire = datetime.now(UTC) + timedelta(
+        minutes=settings.JWT_ACCESS_TOKEN_EXPIRE_MINUTES
     )
 
     payload = {
@@ -39,6 +36,6 @@ def create_access_token(
 
     return jwt.encode(
         payload,
-        JWT_SECRET_KEY,
-        algorithm=JWT_ALGORITHM,
+        settings.JWT_SECRET_KEY,
+        algorithm=settings.JWT_ALGORITHM,
     )

@@ -1,14 +1,15 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
+from app.core.dependencies import require_admin
 from app.db.database import get_db
+from app.models.user import User
 from app.schemas.product import (
     ProductCreate,
     ProductListResponse,
     ProductResponse,
     ProductUpdate,
 )
-
 from app.services.product_service import (
     create_product,
     delete_product,
@@ -16,10 +17,6 @@ from app.services.product_service import (
     get_products,
     update_product,
 )
-
-from app.core.dependencies import require_admin
-from app.models.user import User
-
 
 router = APIRouter(
     prefix="/products",
@@ -104,7 +101,7 @@ def update_product_endpoint(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(error),
-        )
+        ) from error
 
     if product is None:
         raise HTTPException(

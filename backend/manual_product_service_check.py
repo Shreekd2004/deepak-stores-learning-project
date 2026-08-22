@@ -2,7 +2,6 @@ from app.db.database import SessionLocal
 from app.schemas.product import ProductCreate
 from app.services.product_service import create_product
 
-
 db = SessionLocal()
 
 try:

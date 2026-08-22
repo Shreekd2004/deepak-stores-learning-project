@@ -1,7 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.dependencies import get_current_user, require_admin
+from app.core.security import create_access_token
 from app.db.database import get_db
+from app.models.user import User
 from app.schemas.auth import (
     LoginRequest,
     RegisterRequest,
@@ -12,11 +15,6 @@ from app.services.auth_service import (
     authenticate_user,
     register_user,
 )
-from app.core.security import create_access_token
-
-from app.core.dependencies import get_current_user
-from app.core.dependencies import require_admin
-from app.models.user import User
 
 router = APIRouter(
     prefix="/auth",
@@ -43,7 +41,7 @@ def register(
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail=str(error),
-        )
+        ) from error
 
 
 @router.post(
@@ -75,6 +73,7 @@ def login(
         "token_type": "bearer",
     }
 
+
 @router.get(
     "/me",
     response_model=UserResponse,
@@ -83,6 +82,7 @@ def get_me(
     current_user: User = Depends(get_current_user),
 ):
     return current_user
+
 
 @router.get(
     "/admin-test",

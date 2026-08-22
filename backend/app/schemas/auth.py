@@ -5,6 +5,7 @@ class TokenResponse(BaseModel):
     access_token: str
     token_type: str
 
+
 class RegisterRequest(BaseModel):
     email: str = Field(
         min_length=5,
@@ -20,6 +21,7 @@ class RegisterRequest(BaseModel):
         min_length=1,
         max_length=150,
     )
+
 
 class LoginRequest(BaseModel):
     email: str = Field(

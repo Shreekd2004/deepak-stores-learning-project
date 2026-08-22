@@ -1,13 +1,12 @@
+import jwt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy import select
 from sqlalchemy.orm import Session
-import jwt
 
-from app.core.config import JWT_ALGORITHM, JWT_SECRET_KEY
+from app.core.config import settings
 from app.db.database import get_db
 from app.models.user import User
-
 
 security = HTTPBearer()
 
@@ -21,8 +20,8 @@ def get_current_user(
     try:
         payload = jwt.decode(
             token,
-            JWT_SECRET_KEY,
-            algorithms=[JWT_ALGORITHM],
+            settings.JWT_SECRET_KEY,
+            algorithms=[settings.JWT_ALGORITHM],
         )
 
         user_id = payload.get("sub")
@@ -39,12 +38,12 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication token",
-        )
+        ) from None
 
     user = db.scalar(
         select(User).where(
             User.id == user_id,
-            User.is_active == True,
+            User.is_active,
         )
     )
 
@@ -55,6 +54,7 @@ def get_current_user(
         )
 
     return user
+
 
 def require_admin(
     current_user: User = Depends(get_current_user),

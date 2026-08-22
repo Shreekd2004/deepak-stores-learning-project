@@ -1,6 +1,5 @@
 from app.schemas.product import ProductCreate
 
-
 product = ProductCreate(
     category_id=1,
     name="A4 Notebook",

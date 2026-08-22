@@ -28,19 +28,15 @@ def create_order(
         product = db.scalar(
             select(Product).where(
                 Product.id == item_data.product_id,
-                Product.is_active == True,
+                Product.is_active,
             )
         )
 
         if product is None:
-            raise ValueError(
-                f"Product {item_data.product_id} not found"
-            )
+            raise ValueError(f"Product {item_data.product_id} not found")
 
         if product.stock_quantity < item_data.quantity:
-            raise ValueError(
-                f"Insufficient stock for product {product.id}"
-            )
+            raise ValueError(f"Insufficient stock for product {product.id}")
 
         unit_price = product.price
         subtotal = unit_price * item_data.quantity
@@ -66,6 +62,7 @@ def create_order(
 
     return order
 
+
 def get_orders(
     db: Session,
     user_id: int,
@@ -77,6 +74,7 @@ def get_orders(
             .order_by(Order.created_at.desc())
         ).all()
     )
+
 
 def get_order(
     db: Session,
