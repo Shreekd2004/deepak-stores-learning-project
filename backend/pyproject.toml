@@ -12,6 +12,7 @@ dependencies = [
     "pyjwt",
     "sqlalchemy",
     "uvicorn[standard]",
+    "celery[redis]>=5.6.3",
 ]
 
 [dependency-groups]
