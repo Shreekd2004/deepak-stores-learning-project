@@ -5,6 +5,9 @@ from app.models.order_item import OrderItem
 from app.models.order_status_history import OrderStatusHistory
 from app.models.product import Product
 from app.models.product_image import ProductImage
+from app.models.service import Service
+from app.models.service_request import ServiceRequest
+from app.models.upload import Upload
 from app.models.user import User
 
 __all__ = [
@@ -15,5 +18,8 @@ __all__ = [
     "OrderStatusHistory",
     "Product",
     "ProductImage",
+    "Service",
+    "ServiceRequest",
+    "Upload",
     "User",
 ]

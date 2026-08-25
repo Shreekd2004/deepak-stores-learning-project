@@ -56,6 +56,42 @@ def get_current_user(
     return user
 
 
+def get_optional_current_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(
+        HTTPBearer(auto_error=False)
+    ),
+    db: Session = Depends(get_db),
+) -> User | None:
+    if credentials is None:
+        return None
+
+    token = credentials.credentials
+
+    try:
+        payload = jwt.decode(
+            token,
+            settings.JWT_SECRET_KEY,
+            algorithms=[settings.JWT_ALGORITHM],
+        )
+
+        user_id = payload.get("sub")
+
+        if user_id is None:
+            return None
+
+        user_id = int(user_id)
+
+    except (jwt.InvalidTokenError, ValueError):
+        return None
+
+    return db.scalar(
+        select(User).where(
+            User.id == user_id,
+            User.is_active,
+        )
+    )
+
+
 def require_admin(
     current_user: User = Depends(get_current_user),
 ) -> User:
@@ -75,6 +111,18 @@ def require_staff(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Staff access required",
+        )
+
+    return current_user
+
+
+def require_customer(
+    current_user: User = Depends(get_current_user),
+) -> User:
+    if current_user.role != "customer":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Customer access required",
         )
 
     return current_user
