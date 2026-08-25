@@ -10,11 +10,14 @@ from app.db.database import get_db
 from app.main import app
 from app.models.category import Category
 from app.models.user import User
+from app.worker import celery_app
 
 TEST_DATABASE_URL = os.environ.get(
     "DATABASE_URL",
     "postgresql+psycopg://postgres:postgres@localhost:5433/deepak_stores_test",
 )
+
+celery_app.conf.update(task_always_eager=True)
 
 test_engine = create_engine(TEST_DATABASE_URL)
 
@@ -80,22 +83,30 @@ def client(db_session):
 
 
 @pytest.fixture
-def admin_client(client, admin_user):
+def admin_client(db_session, admin_user):
     from app.core.security import create_access_token
+
+    def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
 
     token = create_access_token(user_id=admin_user.id)
 
-    client.headers.update(
-        {
-            "Authorization": f"Bearer {token}",
-        }
-    )
+    with TestClient(app) as test_client:
+        test_client.headers.update(
+            {
+                "Authorization": f"Bearer {token}",
+            }
+        )
 
-    return client
+        yield test_client
+
+    app.dependency_overrides.clear()
 
 
 @pytest.fixture
-def customer_client(client, db_session):
+def customer_client(db_session):
     from app.core.security import create_access_token, hash_password
     from app.models.user import User
 
@@ -110,12 +121,20 @@ def customer_client(client, db_session):
     db_session.add(user)
     db_session.flush()
 
+    def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+
     token = create_access_token(user_id=user.id)
 
-    client.headers.update(
-        {
-            "Authorization": f"Bearer {token}",
-        }
-    )
+    with TestClient(app) as test_client:
+        test_client.headers.update(
+            {
+                "Authorization": f"Bearer {token}",
+            }
+        )
 
-    return client
+        yield test_client
+
+    app.dependency_overrides.clear()

@@ -6,6 +6,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.time import utc_now
 from app.db.database import Base
+from app.models.order_status_history import OrderStatusHistory
 
 if TYPE_CHECKING:
     from app.models.order_item import OrderItem
@@ -55,4 +56,10 @@ class Order(Base):
     items: Mapped[list["OrderItem"]] = relationship(
         back_populates="order",
         cascade="all, delete-orphan",
+    )
+
+    status_history: Mapped[list["OrderStatusHistory"]] = relationship(
+        back_populates="order",
+        cascade="all, delete-orphan",
+        order_by="OrderStatusHistory.created_at",
     )
