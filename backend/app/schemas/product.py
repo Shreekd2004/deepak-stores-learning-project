@@ -24,6 +24,15 @@ class ProductUpdate(BaseModel):
     is_active: bool | None = None
 
 
+class ProductImageResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    storage_key: str
+    alt_text: str | None
+    sort_order: int
+
+
 class ProductResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -38,6 +47,7 @@ class ProductResponse(BaseModel):
     is_active: bool
     created_at: datetime
     updated_at: datetime
+    images: list[ProductImageResponse] = []
 
 
 class ProductListResponse(BaseModel):

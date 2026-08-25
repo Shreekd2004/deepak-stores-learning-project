@@ -14,6 +14,7 @@ from app.services.product_service import (
     create_product,
     delete_product,
     get_product,
+    get_product_by_slug,
     get_products,
     update_product,
 )
@@ -34,7 +35,14 @@ def create_product_endpoint(
     db: Session = Depends(get_db),
     current_user: User = Depends(require_admin),
 ):
-    return create_product(db, product_data)
+    try:
+        return create_product(db, product_data)
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
+        ) from error
 
 
 @router.get(
@@ -59,6 +67,22 @@ def get_products_endpoint(
         min_price=min_price,
         max_price=max_price,
     )
+
+
+@router.get("/slug/{slug}", response_model=ProductResponse)
+def read_product_by_slug(
+    slug: str,
+    db: Session = Depends(get_db),
+):
+    product = get_product_by_slug(db, slug)
+
+    if product is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Product not found",
+        )
+
+    return product
 
 
 @router.get(

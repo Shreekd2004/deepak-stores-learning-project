@@ -10,7 +10,7 @@ services:
       POSTGRES_DB: deepak_stores
 
     ports:
-      - "5432:5432"
+      - "5433:5432"
 
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -69,16 +69,13 @@ services:
     env_file:
       - .env
 
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/deepak_stores
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+
     ports:
       - "8000:8000"
-
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      rabbitmq:
-        condition: service_healthy
 
   worker:
     build:
@@ -88,6 +85,11 @@ services:
 
     env_file:
       - .env
+
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/deepak_stores
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
 
     command: ["uv", "run", "celery", "-A", "app.worker:celery_app", "worker", "--loglevel=info"]
 
@@ -107,6 +109,11 @@ services:
 
     env_file:
       - .env
+
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/deepak_stores
+      CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
 
     command: ["uv", "run", "celery", "-A", "app.worker:celery_app", "beat", "--loglevel=info"]
 

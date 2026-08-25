@@ -9,6 +9,18 @@ def create_product(
     db: Session,
     product_data: ProductCreate,
 ) -> Product:
+    existing_product = db.scalar(
+        select(Product).where(
+            (Product.slug == product_data.slug) | (Product.sku == product_data.sku)
+        )
+    )
+
+    if existing_product is not None:
+        if existing_product.slug == product_data.slug:
+            raise ValueError("Product slug already exists")
+
+        raise ValueError("Product SKU already exists")
+
     product = Product(
         category_id=product_data.category_id,
         name=product_data.name,
@@ -155,3 +167,17 @@ def delete_product(
     db.refresh(product)
 
     return product
+
+
+def get_product_by_slug(
+    db: Session,
+    slug: str,
+) -> Product | None:
+    statement = select(Product).where(
+        Product.slug == slug,
+        Product.is_active,
+    )
+
+    result = db.execute(statement)
+
+    return result.scalar_one_or_none()

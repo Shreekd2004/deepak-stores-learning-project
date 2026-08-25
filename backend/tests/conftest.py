@@ -1,0 +1,121 @@
+import os
+
+import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import create_engine
+from sqlalchemy.orm import sessionmaker
+
+from app.core.security import hash_password
+from app.db.database import get_db
+from app.main import app
+from app.models.category import Category
+from app.models.user import User
+
+TEST_DATABASE_URL = os.environ.get(
+    "DATABASE_URL",
+    "postgresql+psycopg://postgres:postgres@localhost:5433/deepak_stores_test",
+)
+
+test_engine = create_engine(TEST_DATABASE_URL)
+
+TestingSessionLocal = sessionmaker(
+    bind=test_engine,
+    autoflush=False,
+    autocommit=False,
+)
+
+
+@pytest.fixture
+def db_session():
+    connection = test_engine.connect()
+    transaction = connection.begin()
+
+    session = TestingSessionLocal(bind=connection)
+
+    category = Category(
+        name="Test Category",
+        slug="test-category",
+        description="Test category",
+        is_active=True,
+    )
+
+    session.add(category)
+    session.flush()
+
+    try:
+        yield session
+    finally:
+        session.close()
+        transaction.rollback()
+        connection.close()
+
+
+@pytest.fixture
+def admin_user(db_session):
+    user = User(
+        email="admin@test.com",
+        password_hash=hash_password("TestPassword123"),
+        full_name="Test Admin",
+        role="admin",
+        is_active=True,
+    )
+
+    db_session.add(user)
+    db_session.flush()
+
+    return user
+
+
+@pytest.fixture
+def client(db_session):
+    def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    with TestClient(app) as test_client:
+        yield test_client
+
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def admin_client(client, admin_user):
+    from app.core.security import create_access_token
+
+    token = create_access_token(user_id=admin_user.id)
+
+    client.headers.update(
+        {
+            "Authorization": f"Bearer {token}",
+        }
+    )
+
+    return client
+
+
+@pytest.fixture
+def customer_client(client, db_session):
+    from app.core.security import create_access_token, hash_password
+    from app.models.user import User
+
+    user = User(
+        email="customer@test.com",
+        password_hash=hash_password("TestPassword123"),
+        full_name="Test Customer",
+        role="customer",
+        is_active=True,
+    )
+
+    db_session.add(user)
+    db_session.flush()
+
+    token = create_access_token(user_id=user.id)
+
+    client.headers.update(
+        {
+            "Authorization": f"Bearer {token}",
+        }
+    )
+
+    return client
