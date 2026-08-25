@@ -27,8 +27,34 @@ export function getOrders(token: string) {
   })
 }
 
-export function getOrder(orderId: number, token: string) {
+export function getOrder(
+  orderId: number,
+  token: string,
+) {
   return apiRequest<Order>(`/orders/${orderId}`, {
     token,
   })
+}
+
+export function getAllOrdersForStaff(token: string) {
+  return apiRequest<Order[]>('/orders/admin/all', {
+    token,
+  })
+}
+
+export function updateOrderStatus(
+  orderId: number,
+  status: string,
+  token: string,
+) {
+  return apiRequest<Order>(
+    `/orders/${orderId}/status`,
+    {
+      method: 'PATCH',
+      token,
+      body: JSON.stringify({
+        status,
+      }),
+    },
+  )
 }
