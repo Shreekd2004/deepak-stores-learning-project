@@ -1,6 +1,4 @@
 import {
-  createContext,
-  useContext,
   useEffect,
   useMemo,
   useState,
@@ -8,29 +6,11 @@ import {
 } from 'react'
 
 import type { Product } from '../api/types'
+import {
+  CartContext,
+  type CartItem,
+} from './cart-context'
 import { useAuth } from './AuthContext'
-
-export interface CartItem {
-  product: Product
-  quantity: number
-}
-
-interface CartContextValue {
-  items: CartItem[]
-  addToCart: (product: Product) => void
-  removeFromCart: (productId: number) => void
-  updateQuantity: (
-    productId: number,
-    quantity: number,
-  ) => void
-  clearCart: () => void
-  totalItems: number
-  totalAmount: number
-}
-
-const CartContext = createContext<
-  CartContextValue | undefined
->(undefined)
 
 const GUEST_CART_KEY = 'deepak-stores-cart-guest'
 
@@ -77,7 +57,13 @@ export function CartProvider({
       return
     }
 
-    setItems(loadCart(userId))
+    const timeoutId = window.setTimeout(() => {
+      setItems(loadCart(userId))
+    }, 0)
+
+    return () => {
+      window.clearTimeout(timeoutId)
+    }
   }, [userId, authLoading])
 
   /*
@@ -198,16 +184,4 @@ export function CartProvider({
       {children}
     </CartContext.Provider>
   )
-}
-
-export function useCart() {
-  const context = useContext(CartContext)
-
-  if (!context) {
-    throw new Error(
-      'useCart must be used inside CartProvider',
-    )
-  }
-
-  return context
 }

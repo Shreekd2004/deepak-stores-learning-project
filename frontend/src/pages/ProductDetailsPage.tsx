@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 
-import { useCart } from '../context/CartContext'
+import { useCart } from '../context/useCart'
 
 import { getProduct } from '../api/products'
 import type { Product } from '../api/types'
