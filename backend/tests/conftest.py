@@ -1,9 +1,5 @@
 import os
 
-os.environ["DATABASE_URL"] = (
-    "postgresql+psycopg://postgres:postgres@localhost:5433/deepak_stores_test"
-)
-
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
