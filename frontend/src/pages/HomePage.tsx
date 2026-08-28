@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom'
 import { getCategories } from '../api/categories'
 import { getProducts } from '../api/products'
 import type { Category, Product } from '../api/types'
-import { useCart } from '../context/CartContext'
+import { useCart } from '../context/useCart'
 
 import Navbar from '../components/Navbar'
 

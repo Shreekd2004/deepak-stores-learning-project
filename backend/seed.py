@@ -168,6 +168,95 @@ def seed(db: Session | None = None) -> None:
 
             db.add(prod2)
 
+        # Additional products for demo
+        more_products = [
+            Product(
+                category_id=cat_print.id,
+                name="A4 Colour Print",
+                slug="a4-colour-print",
+                description="A4 Colour Print on premium paper",
+                sku="A4-PRINT-COLOUR",
+                price=500,
+                stock_quantity=5000,
+                is_active=True,
+            ),
+            Product(
+                category_id=cat_stat.id,
+                name="A4 Notebook",
+                slug="a4-notebook",
+                description="100-page ruled A4 notebook",
+                sku="NB-A4-100",
+                price=5000,
+                stock_quantity=200,
+                is_active=True,
+            ),
+            Product(
+                category_id=cat_stat.id,
+                name="Stapler",
+                slug="stapler",
+                description="Standard office stapler",
+                sku="STAPLER-01",
+                price=15000,
+                stock_quantity=50,
+                is_active=True,
+            ),
+            Product(
+                category_id=cat_stat.id,
+                name="Sticky Notes",
+                slug="sticky-notes",
+                description="75mm x 75mm sticky notes, 100 sheets",
+                sku="STICKY-75",
+                price=3000,
+                stock_quantity=300,
+                is_active=True,
+            ),
+            Product(
+                category_id=cat_stat.id,
+                name="Highlighter Set",
+                slug="highlighter-set",
+                description="Pack of 5 fluorescent highlighters",
+                sku="HIGH-5",
+                price=25000,
+                stock_quantity=100,
+                is_active=True,
+            ),
+            Product(
+                category_id=cat_stat.id,
+                name="Pencil Box",
+                slug="pencil-box",
+                description="12 HB pencils in a box",
+                sku="PENCIL-12",
+                price=8000,
+                stock_quantity=150,
+                is_active=True,
+            ),
+            Product(
+                category_id=cat_stat.id,
+                name="Eraser Pack",
+                slug="eraser-pack",
+                description="Pack of 10 erasers",
+                sku="ERASER-10",
+                price=15000,
+                stock_quantity=200,
+                is_active=True,
+            ),
+            Product(
+                category_id=cat_stat.id,
+                name="Ruler 30cm",
+                slug="ruler-30cm",
+                description="30cm plastic ruler",
+                sku="RULER-30",
+                price=2000,
+                stock_quantity=250,
+                is_active=True,
+            ),
+        ]
+
+        for prod in more_products:
+            existing = db.query(Product).filter(Product.sku == prod.sku).first()
+            if not existing:
+                db.add(prod)
+
         db.commit()
 
         print("Seed complete.")
