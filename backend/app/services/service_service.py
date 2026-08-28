@@ -3,10 +3,15 @@ from sqlalchemy.orm import Session
 
 from app.models.service import Service
 from app.models.service_request import ServiceRequest
+from app.models.upload import Upload
 from app.models.user import User
 from app.schemas.service import (
     ServiceRequestCreate,
     ServiceRequestStaffUpdate,
+    validate_service_details,
+)
+from app.tasks.service_request_notifications import (
+    send_service_request_notification,
 )
 
 SERVICE_REQUEST_STATUSES = {
@@ -67,6 +72,11 @@ def create_service_request(
     if service is None:
         raise ValueError("Service not found")
 
+    service_details = validate_service_details(
+        flow_type=service.flow_type,
+        details=request_data.service_details,
+    )
+
     service_request = ServiceRequest(
         service_id=service.id,
         customer_id=customer.id if customer else None,
@@ -74,6 +84,7 @@ def create_service_request(
         phone=request_data.phone,
         email=request_data.email,
         requirements=request_data.requirements,
+        service_details=service_details,
         status="submitted",
         desired_completion_time=request_data.desired_completion_time,
     )
@@ -81,6 +92,8 @@ def create_service_request(
     db.add(service_request)
     db.commit()
     db.refresh(service_request)
+
+    send_service_request_notification.delay(service_request.id)
 
     return service_request
 
@@ -105,6 +118,19 @@ def get_service_request(
     return db.scalar(
         select(ServiceRequest).where(
             ServiceRequest.id == request_id,
+        )
+    )
+
+
+def get_upload_for_request(
+    db: Session,
+    request_id: int,
+    upload_id: int,
+) -> Upload | None:
+    return db.scalar(
+        select(Upload).where(
+            Upload.id == upload_id,
+            Upload.service_request_id == request_id,
         )
     )
 
@@ -144,3 +170,13 @@ def update_service_request_by_staff(
     db.refresh(service_request)
 
     return service_request
+
+
+def get_all_service_requests(
+    db: Session,
+) -> list[ServiceRequest]:
+    return list(
+        db.scalars(
+            select(ServiceRequest).order_by(ServiceRequest.created_at.desc())
+        ).all()
+    )

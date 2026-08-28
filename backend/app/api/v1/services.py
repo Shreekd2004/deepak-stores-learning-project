@@ -1,4 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    HTTPException,
+    UploadFile,
+    status,
+)
+from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import (
@@ -10,16 +18,23 @@ from app.models.user import User
 from app.schemas.service import (
     ServiceRequestCreate,
     ServiceRequestResponse,
+    ServiceRequestStaffResponse,
     ServiceRequestStaffUpdate,
     ServiceResponse,
+    UploadResponse,
 )
 from app.services.service_service import (
     create_service_request,
     get_active_services,
+    get_all_service_requests,
     get_customer_service_requests,
     get_service_by_id,
+    get_service_by_slug,
+    get_service_request,
+    get_upload_for_request,
     update_service_request_by_staff,
 )
+from app.services.upload_service import save_upload, storage
 
 router = APIRouter(
     prefix="/services",
@@ -81,9 +96,20 @@ def get_service_requests_endpoint(
     )
 
 
+@router.get(
+    "/requests/admin/all",
+    response_model=list[ServiceRequestStaffResponse],
+)
+def get_all_service_requests_endpoint(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(require_staff),
+):
+    return get_all_service_requests(db)
+
+
 @router.patch(
     "/requests/{request_id}",
-    response_model=ServiceRequestResponse,
+    response_model=ServiceRequestStaffResponse,
 )
 def update_service_request_endpoint(
     request_id: int,
@@ -114,17 +140,23 @@ def update_service_request_endpoint(
 
 
 @router.get(
-    "/{service_id}",
+    "/{service_identifier}",
     response_model=ServiceResponse,
 )
 def get_service_endpoint(
-    service_id: int,
+    service_identifier: str,
     db: Session = Depends(get_db),
 ):
-    service = get_service_by_id(
-        db=db,
-        service_id=service_id,
-    )
+    if service_identifier.isdigit():
+        service = get_service_by_id(
+            db=db,
+            service_id=int(service_identifier),
+        )
+    else:
+        service = get_service_by_slug(
+            db=db,
+            slug=service_identifier,
+        )
 
     if service is None:
         raise HTTPException(
@@ -133,3 +165,124 @@ def get_service_endpoint(
         )
 
     return service
+
+
+@router.post(
+    "/requests/{request_id}/uploads",
+    response_model=UploadResponse,
+    status_code=status.HTTP_201_CREATED,
+)
+def upload_service_request_file(
+    request_id: int,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user),
+):
+    service_request = get_service_request(
+        db=db,
+        request_id=request_id,
+    )
+
+    if service_request is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Service request not found",
+        )
+
+    if current_user is not None:
+        if current_user.role not in (
+            "admin",
+            "staff",
+        ):
+            if service_request.customer_id != current_user.id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="You cannot upload files to this service request",
+                )
+    elif service_request.customer_id is not None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Authentication required for this service request",
+        )
+
+    try:
+        return save_upload(
+            db=db,
+            service_request=service_request,
+            upload_file=file,
+            uploaded_by=(current_user.id if current_user is not None else None),
+        )
+
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(error),
+        ) from error
+
+
+@router.get(
+    "/requests/{request_id}/uploads/{upload_id}/download",
+)
+def download_service_request_upload(
+    request_id: int,
+    upload_id: int,
+    db: Session = Depends(get_db),
+    current_user: User | None = Depends(get_optional_current_user),
+):
+    service_request = get_service_request(
+        db=db,
+        request_id=request_id,
+    )
+
+    if service_request is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Service request not found",
+        )
+
+    upload = get_upload_for_request(
+        db=db,
+        request_id=request_id,
+        upload_id=upload_id,
+    )
+
+    if upload is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Upload not found",
+        )
+
+    is_staff = current_user is not None and current_user.role in (
+        "admin",
+        "staff",
+    )
+    is_owner = (
+        current_user is not None and service_request.customer_id == current_user.id
+    )
+
+    if not is_staff:
+        if current_user is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Authentication required",
+            )
+
+        if not is_owner:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You cannot access this file",
+            )
+
+    file_path = storage.get_path(upload.storage_key)
+
+    if not file_path.exists():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="File not found",
+        )
+
+    return FileResponse(
+        path=file_path,
+        media_type=upload.content_type,
+        filename=upload.original_filename,
+    )

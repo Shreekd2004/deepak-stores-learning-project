@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     CELERY_BROKER_URL: str = "amqp://guest:guest@rabbitmq:5672//"
     CELERY_RESULT_BACKEND: str = "redis://redis:6379/0"
 
+    UPLOAD_DIR: str = "storage"
+    MAX_UPLOAD_SIZE_BYTES: int = 10 * 1024 * 1024
+
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",
         env_file_encoding="utf-8",

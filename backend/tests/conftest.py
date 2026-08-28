@@ -1,5 +1,9 @@
 import os
 
+os.environ["DATABASE_URL"] = (
+    "postgresql+psycopg://postgres:postgres@localhost:5433/deepak_stores_test"
+)
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -25,6 +29,7 @@ TestingSessionLocal = sessionmaker(
     bind=test_engine,
     autoflush=False,
     autocommit=False,
+    join_transaction_mode="create_savepoint",
 )
 
 
@@ -49,7 +54,8 @@ def db_session():
         yield session
     finally:
         session.close()
-        transaction.rollback()
+        if transaction.is_active:
+            transaction.rollback()
         connection.close()
 
 
@@ -115,6 +121,40 @@ def customer_client(db_session):
         password_hash=hash_password("TestPassword123"),
         full_name="Test Customer",
         role="customer",
+        is_active=True,
+    )
+
+    db_session.add(user)
+    db_session.flush()
+
+    def override_get_db():
+        yield db_session
+
+    app.dependency_overrides[get_db] = override_get_db
+
+    token = create_access_token(user_id=user.id)
+
+    with TestClient(app) as test_client:
+        test_client.headers.update(
+            {
+                "Authorization": f"Bearer {token}",
+            }
+        )
+
+        yield test_client
+
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def staff_client(db_session):
+    from app.core.security import create_access_token, hash_password
+
+    user = User(
+        email="staff@test.com",
+        password_hash=hash_password("TestPassword123"),
+        full_name="Test Staff",
+        role="staff",
         is_active=True,
     )
 

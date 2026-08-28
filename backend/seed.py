@@ -4,79 +4,181 @@ from app.core.security import hash_password
 from app.db.database import SessionLocal
 from app.models.category import Category
 from app.models.product import Product
+from app.models.service import Service
 from app.models.user import User
 
 
-def seed():
-    db: Session = SessionLocal()
+def seed(db: Session | None = None) -> None:
+    owns_session = db is None
 
-    # Check if admin exists
-    admin = db.query(User).filter(User.email == "admin@deepakstores.com").first()
-    if not admin:
-        admin = User(
-            email="admin@deepakstores.com",
-            password_hash=hash_password("admin123"),
-            full_name="Deepak Admin",
-            role="admin",
-            is_active=True,
-        )
-        db.add(admin)
+    if db is None:
+        db = SessionLocal()
+
+    try:
+        # ------------------------------------------------------------------
+        # Admin
+        # ------------------------------------------------------------------
+
+        admin = db.query(User).filter(User.email == "admin@deepakstores.com").first()
+
+        if not admin:
+            admin = User(
+                email="admin@deepakstores.com",
+                password_hash=hash_password("admin123"),
+                full_name="Deepak Admin",
+                role="admin",
+                is_active=True,
+            )
+
+            db.add(admin)
+            db.flush()
+
+        # ------------------------------------------------------------------
+        # Categories
+        # ------------------------------------------------------------------
+
+        cat_print = db.query(Category).filter(Category.slug == "printing").first()
+
+        if not cat_print:
+            cat_print = Category(
+                name="Printing Services",
+                slug="printing",
+                description="High quality printing",
+                is_active=True,
+            )
+
+            db.add(cat_print)
+
+        cat_stat = db.query(Category).filter(Category.slug == "stationery").first()
+
+        if not cat_stat:
+            cat_stat = Category(
+                name="Stationery",
+                slug="stationery",
+                description="Office and school supplies",
+                is_active=True,
+            )
+
+            db.add(cat_stat)
+
         db.flush()
 
-    # Create Categories
-    cat_print = db.query(Category).filter(Category.slug == "printing").first()
-    if not cat_print:
-        cat_print = Category(
-            name="Printing Services",
-            slug="printing",
-            description="High quality printing",
-            is_active=True,
-        )
-        db.add(cat_print)
+        # ------------------------------------------------------------------
+        # Services
+        # ------------------------------------------------------------------
 
-    cat_stat = db.query(Category).filter(Category.slug == "stationery").first()
-    if not cat_stat:
-        cat_stat = Category(
-            name="Stationery",
-            slug="stationery",
-            description="Office and school supplies",
-            is_active=True,
-        )
-        db.add(cat_stat)
+        services = [
+            Service(
+                name="Printing",
+                slug="printing",
+                flow_type="printing",
+                description="Print documents in black and white or colour.",
+                instructions=(
+                    "Provide your document, paper size, colour mode, "
+                    "single/double-sided preference, number of copies, "
+                    "and finishing requirements."
+                ),
+                starting_price=2,
+                is_active=True,
+            ),
+            Service(
+                name="T-shirt Customisation",
+                slug="tshirt-customisation",
+                flow_type="tshirt",
+                description="Customise T-shirts with your artwork or design.",
+                instructions=(
+                    "Provide the T-shirt colour, size, quantity, "
+                    "print placement, and artwork."
+                ),
+                starting_price=None,
+                is_active=True,
+            ),
+            Service(
+                name="Binding",
+                slug="binding",
+                flow_type="binding",
+                description=(
+                    "Bind your documents for a clean and professional finish."
+                ),
+                instructions=(
+                    "Provide the binding type, page count, number of copies, "
+                    "cover preference, and document."
+                ),
+                starting_price=None,
+                is_active=True,
+            ),
+            Service(
+                name="Photocopying",
+                slug="photocopying",
+                flow_type="photocopying",
+                description=("Photocopy documents in black and white or colour."),
+                instructions=(
+                    "Provide the paper size, colour mode, single/double-sided "
+                    "preference, number of copies, and whether you are "
+                    "bringing the originals."
+                ),
+                starting_price=2,
+                is_active=True,
+            ),
+        ]
 
-    db.commit()
+        for service in services:
+            existing_service = (
+                db.query(Service).filter(Service.slug == service.slug).first()
+            )
 
-    # Create Products
-    prod1 = db.query(Product).filter(Product.sku == "A4-PRINT-BW").first()
-    if not prod1:
-        prod1 = Product(
-            category_id=cat_print.id,
-            name="A4 B&W Print",
-            slug="a4-bw-print",
-            description="A4 Black and White Print",
-            sku="A4-PRINT-BW",
-            price=200,  # 2.00 INR
-            stock_quantity=10000,
-            is_active=True,
-        )
-        db.add(prod1)
+            if not existing_service:
+                db.add(service)
 
-    prod2 = db.query(Product).filter(Product.sku == "PEN-BLUE-01").first()
-    if not prod2:
-        prod2 = Product(
-            category_id=cat_stat.id,
-            name="Blue Ballpoint Pen",
-            slug="blue-ballpoint-pen",
-            description="Standard blue pen",
-            sku="PEN-BLUE-01",
-            price=1000,  # 10.00 INR
-            stock_quantity=500,
-            is_active=True,
-        )
-        db.add(prod2)
+        db.flush()
 
-    db.commit()
-    print("Seed complete.")
+        # ------------------------------------------------------------------
+        # Products
+        # ------------------------------------------------------------------
+
+        prod1 = db.query(Product).filter(Product.sku == "A4-PRINT-BW").first()
+
+        if not prod1:
+            prod1 = Product(
+                category_id=cat_print.id,
+                name="A4 B&W Print",
+                slug="a4-bw-print",
+                description="A4 Black and White Print",
+                sku="A4-PRINT-BW",
+                price=200,
+                stock_quantity=10000,
+                is_active=True,
+            )
+
+            db.add(prod1)
+
+        prod2 = db.query(Product).filter(Product.sku == "PEN-BLUE-01").first()
+
+        if not prod2:
+            prod2 = Product(
+                category_id=cat_stat.id,
+                name="Blue Ballpoint Pen",
+                slug="blue-ballpoint-pen",
+                description="Standard blue pen",
+                sku="PEN-BLUE-01",
+                price=1000,
+                stock_quantity=500,
+                is_active=True,
+            )
+
+            db.add(prod2)
+
+        db.commit()
+
+        print("Seed complete.")
+
+    except Exception:
+        db.rollback()
+        raise
+
+    finally:
+        if owns_session:
+            db.close()
 
 
 if __name__ == "__main__":

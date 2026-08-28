@@ -9,5 +9,7 @@ celery_app = Celery(
     include=[
         "app.tasks.celery_test_task",
         "app.tasks.order_notifications",
+        "app.tasks.upload_processing",
+        "app.tasks.service_request_notifications",
     ],
 )

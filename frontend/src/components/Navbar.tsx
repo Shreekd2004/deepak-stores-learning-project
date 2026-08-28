@@ -31,7 +31,12 @@ function Navbar() {
           >
             Home
           </Link>
-
+          <Link
+            to="/services"
+            className="font-medium hover:text-blue-600"
+          >
+            Services
+          </Link>
           <Link
             to="/cart"
             className="font-medium text-blue-600"

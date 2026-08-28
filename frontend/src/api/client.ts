@@ -12,7 +12,9 @@ export async function apiRequest<T>(
 
   const headers = new Headers(options.headers)
 
+  if (!(fetchOptions.body instanceof FormData)) {
   headers.set('Content-Type', 'application/json')
+}
 
   if (token) {
     headers.set('Authorization', `Bearer ${token}`)

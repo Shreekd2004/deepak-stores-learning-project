@@ -77,6 +77,9 @@ services:
     ports:
       - "8000:8000"
 
+    volumes:
+      - ./backend/uploads:/storage
+
   worker:
     build:
       context: ./backend
@@ -90,6 +93,9 @@ services:
       DATABASE_URL: postgresql+psycopg://postgres:postgres@postgres:5432/deepak_stores
       CELERY_BROKER_URL: amqp://guest:guest@rabbitmq:5672//
       CELERY_RESULT_BACKEND: redis://redis:6379/0
+
+    volumes:
+      - ./backend/uploads:/storage
 
     command: ["uv", "run", "celery", "-A", "app.worker:celery_app", "worker", "--loglevel=info"]
 

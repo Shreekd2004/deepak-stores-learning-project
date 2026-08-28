@@ -13,6 +13,7 @@ dependencies = [
     "sqlalchemy",
     "uvicorn[standard]",
     "celery[redis]>=5.6.3",
+    "python-multipart",
 ]
 
 [dependency-groups]

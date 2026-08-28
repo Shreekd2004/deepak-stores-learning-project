@@ -19,4 +19,6 @@ dist/
 Thumbs.db
 
 # Uploads
+backend/uploads/
+backend/app/storage/
 storage/
