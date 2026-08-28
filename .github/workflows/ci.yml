@@ -7,7 +7,7 @@ on:
     branches: [main]
 
 env:
-  DATABASE_URL: postgresql://postgres:postgres@localhost:5432/deepak_stores_test
+  DATABASE_URL: postgresql+psycopg://postgres:postgres@localhost:5432/deepak_stores_test
   JWT_SECRET_KEY: test-secret-key-for-ci-only-min-32-chars-long
 
 jobs:
