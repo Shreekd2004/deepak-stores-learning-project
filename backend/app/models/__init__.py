@@ -1,4 +1,5 @@
 from app.models.category import Category
+from app.models.enquiry import Enquiry
 from app.models.notification import NotificationAudit
 from app.models.order import Order
 from app.models.order_item import OrderItem
@@ -22,4 +23,5 @@ __all__ = [
     "ServiceRequest",
     "Upload",
     "User",
+    "Enquiry",
 ]
