@@ -6,7 +6,7 @@ os.environ["DATABASE_URL"] = (
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
 from app.core.security import hash_password
@@ -36,8 +36,28 @@ TestingSessionLocal = sessionmaker(
 @pytest.fixture
 def db_session():
     connection = test_engine.connect()
-    transaction = connection.begin()
 
+    # Start with a completely clean test database.
+    tables = [
+        "uploads",
+        "service_requests",
+        "services",
+        "product_images",
+        "order_status_history",
+        "order_items",
+        "orders",
+        "notification_audits",
+        "products",
+        "categories",
+        "users",
+    ]
+
+    connection.execute(
+        text("TRUNCATE " + ", ".join(tables) + " RESTART IDENTITY CASCADE")
+    )
+    connection.commit()
+
+    transaction = connection.begin()
     session = TestingSessionLocal(bind=connection)
 
     category = Category(
@@ -54,8 +74,10 @@ def db_session():
         yield session
     finally:
         session.close()
+
         if transaction.is_active:
             transaction.rollback()
+
         connection.close()
 
 
