@@ -1,6 +1,6 @@
 from app.core.config import BASE_DIR, settings
 from app.db.database import SessionLocal
-from app.storage.local import LocalStorage
+from app.services.local_storage import LocalStorage
 from app.worker import celery_app
 
 storage = LocalStorage()

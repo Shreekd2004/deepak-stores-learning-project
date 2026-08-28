@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 from app.core.config import BASE_DIR, settings
 from app.models.service_request import ServiceRequest
 from app.models.upload import Upload
-from app.storage.local import LocalStorage
+from app.services.local_storage import LocalStorage
 
 ALLOWED_CONTENT_TYPES = {
     "application/pdf",
