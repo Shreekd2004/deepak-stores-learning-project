@@ -13,6 +13,7 @@ env:
 jobs:
   backend-lint-type-test:
     runs-on: ubuntu-latest
+
     services:
       postgres:
         image: postgres:17
@@ -27,6 +28,7 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 5
+
     steps:
       - uses: actions/checkout@v4
 
@@ -38,26 +40,12 @@ jobs:
       - name: Set up Python
         run: uv python install 3.13
 
-      - name: Install dependencies
-        run: uv sync --frozen --all-groups --directory backend
-
-      - name: Run Ruff check
-        run: uv run --directory backend ruff check
-
-      - name: Run Ruff format check
-        run: uv run --directory backend ruff format --check
-
-      - name: Run Ty type check
-        run: uv run --directory backend ty check
-
-      - name: Run Alembic migrations
-        run: uv run --directory backend alembic upgrade head
-
-      - name: Run backend tests
-        run: uv run --directory backend pytest -v
+      - name: Run backend CI
+        run: make backend-ci
 
   frontend-lint-type-test:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
 
@@ -68,26 +56,15 @@ jobs:
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install dependencies
-        run: npm ci --prefix frontend
-
-      - name: Run ESLint
-        run: npm run lint --prefix frontend
-
-      - name: Run TypeScript build
-        run: npm run build --prefix frontend
-
-      - name: Run frontend tests
-        run: npm run test --prefix frontend
+      - name: Run frontend CI
+        run: make frontend-ci
 
   docker-build:
     runs-on: ubuntu-latest
     needs: [backend-lint-type-test, frontend-lint-type-test]
+
     steps:
       - uses: actions/checkout@v4
 
-      - name: Build backend Docker image
-        run: docker build -t deepak-stores-backend:test ./backend
-
-      - name: Build frontend Docker image
-        run: docker build -t deepak-stores-frontend:test ./frontend
+      - name: Build Docker images
+        run: make docker-build
