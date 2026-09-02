@@ -11,27 +11,34 @@ from sqlalchemy.orm import Session
 
 from app.core.dependencies import (
     get_optional_current_user,
+    require_admin,
     require_staff,
 )
 from app.db.database import get_db
 from app.models.user import User
 from app.schemas.service import (
+    ServiceCreate,
     ServiceRequestCreate,
     ServiceRequestResponse,
     ServiceRequestStaffResponse,
     ServiceRequestStaffUpdate,
     ServiceResponse,
+    ServiceUpdate,
     UploadResponse,
 )
 from app.services.service_service import (
+    create_service,
     create_service_request,
+    delete_service,
+    get_active_service_by_id,
     get_active_services,
     get_all_service_requests,
+    get_all_services,
     get_customer_service_requests,
-    get_service_by_id,
     get_service_by_slug,
     get_service_request,
     get_upload_for_request,
+    update_service,
     update_service_request_by_staff,
 )
 from app.services.upload_service import save_upload, storage
@@ -139,6 +146,88 @@ def update_service_request_endpoint(
     return service_request
 
 
+# Admin Service CRUD
+@router.post(
+    "",
+    response_model=ServiceResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_admin)],
+)
+def create_service_endpoint(
+    service_data: ServiceCreate,
+    db: Session = Depends(get_db),
+):
+    try:
+        return create_service(db=db, service_data=service_data)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
+        ) from error
+
+
+@router.get(
+    "/admin/all",
+    response_model=list[ServiceResponse],
+    dependencies=[Depends(require_admin)],
+)
+def get_all_services_endpoint(
+    db: Session = Depends(get_db),
+):
+    return get_all_services(db=db)
+
+
+@router.patch(
+    "/{service_id}",
+    response_model=ServiceResponse,
+    dependencies=[Depends(require_admin)],
+)
+def update_service_endpoint(
+    service_id: int,
+    service_data: ServiceUpdate,
+    db: Session = Depends(get_db),
+):
+    try:
+        service = update_service(
+            db=db,
+            service_id=service_id,
+            service_data=service_data,
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=str(error),
+        ) from error
+
+    if service is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Service not found",
+        )
+
+    return service
+
+
+@router.delete(
+    "/{service_id}",
+    response_model=ServiceResponse,
+    dependencies=[Depends(require_admin)],
+)
+def delete_service_endpoint(
+    service_id: int,
+    db: Session = Depends(get_db),
+):
+    service = delete_service(db=db, service_id=service_id)
+
+    if service is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Service not found",
+        )
+
+    return service
+
+
 @router.get(
     "/{service_identifier}",
     response_model=ServiceResponse,
@@ -148,7 +237,7 @@ def get_service_endpoint(
     db: Session = Depends(get_db),
 ):
     if service_identifier.isdigit():
-        service = get_service_by_id(
+        service = get_active_service_by_id(
             db=db,
             service_id=int(service_identifier),
         )

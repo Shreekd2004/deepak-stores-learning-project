@@ -148,6 +148,15 @@ function LoginPage() {
               />
             </div>
 
+            <div className="text-right">
+              <Link
+                to="/forgot-password"
+                className="text-sm font-medium text-blue-600 hover:text-blue-700"
+              >
+                Forgot password?
+              </Link>
+            </div>
+
             <button
               type="submit"
               disabled={loading}
@@ -166,6 +175,26 @@ function LoginPage() {
             >
               Continue shopping
             </Link>
+          </div>
+
+          <div className="mt-4 text-center">
+            <p className="text-sm text-gray-500">
+              Don't have an account?{' '}
+              <Link
+                to="/register"
+                className="font-medium text-blue-600 hover:text-blue-700"
+              >
+                Register
+              </Link>
+            </p>
+            <p className="text-sm text-gray-500">
+              <Link
+                to="/forgot-password"
+                className="font-medium text-blue-600 hover:text-blue-700"
+              >
+                Forgot password?
+              </Link>
+            </p>
           </div>
         </div>
       </main>

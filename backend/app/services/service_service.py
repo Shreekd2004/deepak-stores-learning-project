@@ -6,8 +6,10 @@ from app.models.service_request import ServiceRequest
 from app.models.upload import Upload
 from app.models.user import User
 from app.schemas.service import (
+    ServiceCreate,
     ServiceRequestCreate,
     ServiceRequestStaffUpdate,
+    ServiceUpdate,
     validate_service_details,
 )
 from app.tasks.service_request_notifications import (
@@ -35,7 +37,24 @@ def get_active_services(
     )
 
 
+def get_all_services(
+    db: Session,
+) -> list[Service]:
+    return list(db.scalars(select(Service).order_by(Service.name)).all())
+
+
 def get_service_by_id(
+    db: Session,
+    service_id: int,
+) -> Service | None:
+    return db.scalar(
+        select(Service).where(
+            Service.id == service_id,
+        )
+    )
+
+
+def get_active_service_by_id(
     db: Session,
     service_id: int,
 ) -> Service | None:
@@ -54,9 +73,87 @@ def get_service_by_slug(
     return db.scalar(
         select(Service).where(
             Service.slug == slug,
-            Service.is_active,
         )
     )
+
+
+def create_service(
+    db: Session,
+    service_data: ServiceCreate,
+) -> Service:
+    existing = db.scalar(select(Service).where(Service.slug == service_data.slug))
+    if existing is not None:
+        raise ValueError("Service with this slug already exists")
+
+    service = Service(
+        name=service_data.name,
+        slug=service_data.slug,
+        flow_type=service_data.flow_type,
+        description=service_data.description,
+        instructions=service_data.instructions,
+        starting_price=service_data.starting_price,
+        is_active=service_data.is_active,
+    )
+
+    db.add(service)
+    db.commit()
+    db.refresh(service)
+
+    return service
+
+
+def update_service(
+    db: Session,
+    service_id: int,
+    service_data: ServiceUpdate,
+) -> Service | None:
+    service = get_service_by_id(db=db, service_id=service_id)
+
+    if service is None:
+        return None
+
+    if service_data.name is not None:
+        service.name = service_data.name
+    if service_data.slug is not None:
+        existing = db.scalar(
+            select(Service).where(
+                Service.slug == service_data.slug,
+                Service.id != service_id,
+            )
+        )
+        if existing is not None:
+            raise ValueError("Service with this slug already exists")
+        service.slug = service_data.slug
+    if service_data.flow_type is not None:
+        service.flow_type = service_data.flow_type
+    if service_data.description is not None:
+        service.description = service_data.description
+    if service_data.instructions is not None:
+        service.instructions = service_data.instructions
+    if service_data.starting_price is not None:
+        service.starting_price = service_data.starting_price
+    if service_data.is_active is not None:
+        service.is_active = service_data.is_active
+
+    db.commit()
+    db.refresh(service)
+
+    return service
+
+
+def delete_service(
+    db: Session,
+    service_id: int,
+) -> Service | None:
+    service = get_service_by_id(db=db, service_id=service_id)
+
+    if service is None:
+        return None
+
+    db.delete(service)
+    db.commit()
+
+    return service
 
 
 def create_service_request(
@@ -93,7 +190,13 @@ def create_service_request(
     db.commit()
     db.refresh(service_request)
 
-    send_service_request_notification.delay(service_request.id)
+    try:
+        send_service_request_notification.delay(service_request.id)
+    except Exception:
+        try:
+            send_service_request_notification(service_request.id)
+        except Exception:
+            pass
 
     return service_request
 

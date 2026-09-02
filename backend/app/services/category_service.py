@@ -45,8 +45,13 @@ def get_category(
 
 def get_categories(
     db: Session,
+    include_inactive: bool = False,
 ) -> list[Category]:
-    statement = select(Category).where(Category.is_active).order_by(Category.id)
+    statement = (
+        select(Category).order_by(Category.id)
+        if include_inactive
+        else select(Category).where(Category.is_active).order_by(Category.id)
+    )
 
     result = db.execute(statement)
 
@@ -58,7 +63,7 @@ def update_category(
     category_id: int,
     category_data: CategoryUpdate,
 ) -> Category | None:
-    category = get_category(db, category_id)
+    category = db.scalar(select(Category).where(Category.id == category_id))
 
     if category is None:
         return None
@@ -90,7 +95,7 @@ def delete_category(
     db: Session,
     category_id: int,
 ) -> Category | None:
-    category = get_category(db, category_id)
+    category = db.scalar(select(Category).where(Category.id == category_id))
 
     if category is None:
         return None

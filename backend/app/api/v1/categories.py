@@ -48,9 +48,10 @@ def create_category_endpoint(
     response_model=list[CategoryResponse],
 )
 def get_categories_endpoint(
+    include_inactive: bool = False,
     db: Session = Depends(get_db),
 ):
-    return get_categories(db)
+    return get_categories(db=db, include_inactive=include_inactive)
 
 
 @router.get(

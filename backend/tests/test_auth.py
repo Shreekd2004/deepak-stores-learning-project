@@ -1,5 +1,14 @@
+from sqlalchemy import select
+
 from app.core.security import create_access_token, hash_password
+from app.models.password_reset_token import PasswordResetToken
 from app.models.user import User
+from app.services.password_reset_service import (
+    create_password_reset_token,
+    get_valid_reset_token,
+    request_password_reset,
+    reset_password,
+)
 
 
 def test_register_customer(client):
@@ -229,3 +238,224 @@ def test_inactive_user_token_is_rejected(client, db_session):
 
     assert response.status_code == 401
     assert response.json()["detail"] == "User not found"
+
+
+def test_forgot_password_returns_204_for_existing_user(client, db_session):
+    user = User(
+        email="forgot@test.com",
+        password_hash=hash_password("TestPassword123"),
+        full_name="Forgot User",
+        role="customer",
+        is_active=True,
+    )
+
+    db_session.add(user)
+    db_session.flush()
+
+    response = client.post(
+        "/api/v1/auth/forgot-password",
+        json={"email": "forgot@test.com"},
+    )
+
+    assert response.status_code == 204
+
+    reset_token = db_session.scalar(
+        select(PasswordResetToken).where(PasswordResetToken.user_id == user.id)
+    )
+    assert reset_token is not None
+    assert reset_token.used is False
+
+
+def test_forgot_password_returns_204_for_unknown_user(client):
+    response = client.post(
+        "/api/v1/auth/forgot-password",
+        json={"email": "unknown@test.com"},
+    )
+
+    assert response.status_code == 204
+
+
+def test_forgot_password_creates_token_with_expiry(db_session):
+    user = User(
+        email="token-expiry@test.com",
+        password_hash=hash_password("TestPassword123"),
+        full_name="Token Expiry",
+        role="customer",
+        is_active=True,
+    )
+
+    db_session.add(user)
+    db_session.flush()
+
+    reset_token = create_password_reset_token(db=db_session, user=user)
+
+    assert reset_token.token is not None
+    assert reset_token.user_id == user.id
+    assert reset_token.used is False
+    assert reset_token.expires_at is not None
+
+
+def test_get_valid_reset_token_returns_token(db_session):
+    user = User(
+        email="valid-token@test.com",
+        password_hash=hash_password("TestPassword123"),
+        full_name="Valid Token",
+        role="customer",
+        is_active=True,
+    )
+
+    db_session.add(user)
+    db_session.flush()
+
+    reset_token = create_password_reset_token(db=db_session, user=user)
+
+    found = get_valid_reset_token(db=db_session, token=reset_token.token)
+
+    assert found is not None
+    assert found.id == reset_token.id
+
+
+def test_get_valid_reset_token_returns_none_for_used_token(db_session):
+    user = User(
+        email="used-token@test.com",
+        password_hash=hash_password("TestPassword123"),
+        full_name="Used Token",
+        role="customer",
+        is_active=True,
+    )
+
+    db_session.add(user)
+    db_session.flush()
+
+    reset_token = create_password_reset_token(db=db_session, user=user)
+    reset_token.used = True
+    db_session.flush()
+
+    found = get_valid_reset_token(db=db_session, token=reset_token.token)
+
+    assert found is None
+
+
+def test_get_valid_reset_token_returns_none_for_expired_token(db_session):
+    from datetime import UTC, datetime, timedelta
+
+    user = User(
+        email="expired-token@test.com",
+        password_hash=hash_password("TestPassword123"),
+        full_name="Expired Token",
+        role="customer",
+        is_active=True,
+    )
+
+    db_session.add(user)
+    db_session.flush()
+
+    reset_token = create_password_reset_token(db=db_session, user=user)
+    reset_token.expires_at = datetime.now(UTC).replace(tzinfo=None) - timedelta(hours=1)
+    db_session.flush()
+
+    found = get_valid_reset_token(db=db_session, token=reset_token.token)
+
+    assert found is None
+
+
+def test_reset_password_success(db_session):
+    user = User(
+        email="reset-success@test.com",
+        password_hash=hash_password("OldPassword123"),
+        full_name="Reset Success",
+        role="customer",
+        is_active=True,
+    )
+
+    db_session.add(user)
+    db_session.flush()
+
+    reset_token = create_password_reset_token(db=db_session, user=user)
+
+    from app.schemas.auth import ResetPasswordRequest
+
+    request_data = ResetPasswordRequest(
+        token=reset_token.token,
+        password="NewPassword123",
+    )
+    result = reset_password(db=db_session, request_data=request_data)
+
+    assert result is True
+
+    db_session.refresh(user)
+    assert user.password_hash != hash_password("OldPassword123")
+
+    db_session.refresh(reset_token)
+    assert reset_token.used is True
+
+
+def test_reset_password_fails_for_invalid_token(db_session):
+    from app.schemas.auth import ResetPasswordRequest
+
+    request_data = ResetPasswordRequest(
+        token="invalid-token", password="NewPassword123"
+    )
+    result = reset_password(db=db_session, request_data=request_data)
+
+    assert result is False
+
+
+def test_reset_password_endpoint_success(client, db_session):
+    user = User(
+        email="reset-endpoint@test.com",
+        password_hash=hash_password("OldPassword123"),
+        full_name="Reset Endpoint",
+        role="customer",
+        is_active=True,
+    )
+
+    db_session.add(user)
+    db_session.flush()
+
+    reset_token = create_password_reset_token(db=db_session, user=user)
+
+    response = client.post(
+        "/api/v1/auth/reset-password",
+        json={"token": reset_token.token, "password": "NewPassword123"},
+    )
+
+    assert response.status_code == 204
+
+    db_session.refresh(user)
+    assert user.password_hash != hash_password("OldPassword123")
+
+
+def test_reset_password_endpoint_fails_for_invalid_token(client):
+    response = client.post(
+        "/api/v1/auth/reset-password",
+        json={"token": "invalid-token", "password": "NewPassword123"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Invalid or expired reset token"
+
+
+def test_request_password_reset_service_creates_token(db_session):
+    user = User(
+        email="service-forgot@test.com",
+        password_hash=hash_password("TestPassword123"),
+        full_name="Service Forgot",
+        role="customer",
+        is_active=True,
+    )
+
+    db_session.add(user)
+    db_session.flush()
+
+    from app.schemas.auth import ForgotPasswordRequest
+
+    request_password_reset(
+        db=db_session,
+        request_data=ForgotPasswordRequest(email="service-forgot@test.com"),
+    )
+
+    reset_token = db_session.scalar(
+        select(PasswordResetToken).where(PasswordResetToken.user_id == user.id)
+    )
+    assert reset_token is not None

@@ -9,6 +9,7 @@ from app.db.database import Base
 
 if TYPE_CHECKING:
     from app.models.order import Order
+    from app.models.password_reset_token import PasswordResetToken
 
 
 class User(Base):
@@ -61,5 +62,9 @@ class User(Base):
     )
 
     orders: Mapped[list["Order"]] = relationship(
+        back_populates="user",
+    )
+
+    password_reset_tokens: Mapped[list["PasswordResetToken"]] = relationship(
         back_populates="user",
     )

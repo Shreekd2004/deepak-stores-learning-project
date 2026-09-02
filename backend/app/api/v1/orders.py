@@ -37,12 +37,14 @@ def create_order_endpoint(
             order_data=order_data,
         )
 
-        # Trigger Celery background notification task
+        # Trigger Celery background notification task with direct fallback
         try:
             send_order_confirmation_notification.delay(new_order.id)
         except Exception:
-            # Do not fail order creation if the broker is unavailable.
-            pass
+            try:
+                send_order_confirmation_notification(new_order.id)
+            except Exception:
+                pass
 
         return new_order
 
@@ -67,6 +69,18 @@ def get_orders_endpoint(
     )
 
 
+# Staff endpoint to list ALL orders
+@router.get(
+    "/admin/all",
+    response_model=list[OrderResponse],
+    dependencies=[Depends(require_staff)],
+)
+def get_all_orders_endpoint(
+    db: Session = Depends(get_db),
+):
+    return get_all_orders_for_staff(db=db)
+
+
 @router.get(
     "/{order_id}",
     response_model=OrderResponse,
@@ -89,18 +103,6 @@ def get_order_endpoint(
         )
 
     return order
-
-
-# Staff endpoint to list ALL orders
-@router.get(
-    "/admin/all",
-    response_model=list[OrderResponse],
-    dependencies=[Depends(require_staff)],
-)
-def get_all_orders_endpoint(
-    db: Session = Depends(get_db),
-):
-    return get_all_orders_for_staff(db=db)
 
 
 # Staff endpoint to update order status

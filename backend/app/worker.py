@@ -8,6 +8,7 @@ celery_app = Celery(
     backend=settings.CELERY_RESULT_BACKEND,
     include=[
         "app.tasks.celery_test_task",
+        "app.tasks.enquiry_notifications",
         "app.tasks.order_notifications",
         "app.tasks.upload_processing",
         "app.tasks.service_request_notifications",

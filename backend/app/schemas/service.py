@@ -21,6 +21,26 @@ class ServiceResponse(BaseModel):
     }
 
 
+class ServiceCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=150)
+    slug: str = Field(min_length=1, max_length=150)
+    flow_type: str = Field(min_length=1, max_length=50)
+    description: str | None = Field(default=None, max_length=2000)
+    instructions: str | None = Field(default=None, max_length=5000)
+    starting_price: int | None = Field(default=None, ge=0)
+    is_active: bool = True
+
+
+class ServiceUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=150)
+    slug: str | None = Field(default=None, min_length=1, max_length=150)
+    flow_type: str | None = Field(default=None, min_length=1, max_length=50)
+    description: str | None = Field(default=None, max_length=2000)
+    instructions: str | None = Field(default=None, max_length=5000)
+    starting_price: int | None = Field(default=None, ge=0)
+    is_active: bool | None = None
+
+
 # ---------------------------------------------------------------------------
 # Per-service structured detail schemas.
 #

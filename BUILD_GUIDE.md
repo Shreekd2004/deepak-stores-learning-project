@@ -1,11 +1,3 @@
-# Build Guide for a New Graduate
-
-## Recommended pace
-
-- Plan for 12 to 16 weeks at 8 to 12 focused hours per week. A faster pace is possible, but do not skip verification to reach it.
-- Work on one phase at a time. Do not start accounts, payments, or deployment before the public catalogue works.
-- Build one complete vertical slice before expanding it. For example, create one category, one product API, one product page, and one test before building every category.
-- Keep the initial catalogue intentionally small: 10 products and 4 core services are enough for the first demo.
 - Demo progress to a real person at the end of every phase. Record feedback before adding the next feature.
 
 ## Daily working loop

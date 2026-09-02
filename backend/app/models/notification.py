@@ -23,6 +23,12 @@ class NotificationAudit(Base):
         nullable=True,
     )
 
+    enquiry_id: Mapped[int | None] = mapped_column(
+        Integer,
+        ForeignKey("enquiries.id", ondelete="SET NULL"),
+        nullable=True,
+    )
+
     recipient: Mapped[str] = mapped_column(
         String(255),
         nullable=False,

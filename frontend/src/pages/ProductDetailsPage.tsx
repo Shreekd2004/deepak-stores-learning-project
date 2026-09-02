@@ -73,9 +73,45 @@ function ProductDetailsPage() {
 
         {!loading && !error && product && (
           <div className="mt-10 grid gap-10 md:grid-cols-2">
-            {/* Product image placeholder */}
-            <div className="flex min-h-[400px] items-center justify-center rounded-2xl border bg-white shadow-sm">
-              <span className="text-7xl">🛍️</span>
+            {/* Product image */}
+            <div className="space-y-4">
+              <div className="relative min-h-[400px] rounded-2xl border bg-white shadow-sm overflow-hidden">
+                {product.images && product.images.length > 0 ? (
+                  <img
+                    className="product-main-img w-full h-full object-cover"
+                    src={`/api/v1/products/${product.id}/images/${product.images[0].id}/public`}
+                    alt={product.name}
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center">
+                    <span className="text-7xl">🛍️</span>
+                  </div>
+                )}
+              </div>
+
+              {product.images && product.images.length > 1 && (
+                <div className="flex gap-2 overflow-x-auto pb-2">
+                  {product.images.map((image, index) => (
+                    <button
+                      key={image.id}
+                      type="button"
+                      onClick={() => {
+                        const mainImg = document.querySelector('.product-main-img') as HTMLImageElement
+                        if (mainImg) {
+                          mainImg.src = `/api/v1/products/${product.id}/images/${image.id}/public`
+                        }
+                      }}
+                      className="flex-shrink-0 w-20 h-20 rounded-lg border-2 border-gray-200 overflow-hidden hover:border-blue-500 transition"
+                    >
+                      <img
+                        src={`/api/v1/products/${product.id}/images/${image.id}/public`}
+                        alt={`${product.name} - view ${index + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             {/* Product information */}

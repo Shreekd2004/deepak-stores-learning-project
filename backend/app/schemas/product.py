@@ -28,8 +28,21 @@ class ProductImageResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    product_id: int
     storage_key: str
-    alt_text: str | None
+    original_filename: str
+    content_type: str
+    size_bytes: int
+    sort_order: int
+
+
+class ProductImageUploadResponse(BaseModel):
+    id: int
+    product_id: int
+    storage_key: str
+    original_filename: str
+    content_type: str
+    size_bytes: int
     sort_order: int
 
 
@@ -56,3 +69,19 @@ class ProductListResponse(BaseModel):
     page_size: int
     total: int
     total_pages: int
+
+
+class InventoryAdjustmentRequest(BaseModel):
+    quantity_change: int = Field(
+        ..., description="Positive to increase, negative to decrease"
+    )
+    reason: str = Field(min_length=1, max_length=500)
+
+
+class InventoryAdjustmentResponse(BaseModel):
+    product_id: int
+    previous_stock: int
+    new_stock: int
+    quantity_change: int
+    reason: str
+    adjusted_by: int

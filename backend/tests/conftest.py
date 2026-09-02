@@ -35,6 +35,7 @@ def db_session():
 
     # Start with a completely clean test database.
     tables = [
+        "password_reset_tokens",
         "uploads",
         "service_requests",
         "services",

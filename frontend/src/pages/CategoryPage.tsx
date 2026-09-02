@@ -41,10 +41,25 @@ export default function CategoryPage() {
             <Link
               key={product.id}
               to={`/products/${product.id}`}
-              className="block rounded-lg border bg-white p-6 shadow-sm transition hover:shadow-md"
+              className="block rounded-lg border bg-white overflow-hidden shadow-sm transition hover:shadow-md"
             >
-              <h3 className="font-semibold">{product.name}</h3>
-              <p className="mt-2 text-gray-500">₹{(product.price / 100).toFixed(2)}</p>
+              <div className="relative h-48 bg-gray-100 overflow-hidden">
+                {product.images && product.images.length > 0 ? (
+                  <img
+                    src={`/api/v1/products/${product.id}/images/${product.images[0].id}/public`}
+                    alt={product.name}
+                    className="w-full h-full object-cover"
+                  />
+                ) : (
+                  <div className="flex h-full items-center justify-center">
+                    <span className="text-5xl">🛍️</span>
+                  </div>
+                )}
+              </div>
+              <div className="p-6">
+                <h3 className="font-semibold">{product.name}</h3>
+                <p className="mt-2 text-gray-500">₹{(product.price / 100).toFixed(2)}</p>
+              </div>
             </Link>
           ))}
         </div>

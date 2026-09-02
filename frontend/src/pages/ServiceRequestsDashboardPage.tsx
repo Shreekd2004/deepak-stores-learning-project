@@ -160,6 +160,13 @@ function ServiceRequestsDashboardPage() {
           </p>
         </div>
 
+        <Link
+          to="/dashboard"
+          className="font-medium text-blue-600 hover:text-blue-700"
+        >
+          Orders Dashboard
+        </Link>
+
         {error && (
           <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
             {error}

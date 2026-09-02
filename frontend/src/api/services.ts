@@ -79,3 +79,46 @@ export function uploadServiceRequestFile(
     },
   )
 }
+
+export interface ServiceWriteData {
+  name: string
+  slug: string
+  flow_type: string
+  description?: string | null
+  instructions?: string | null
+  starting_price?: number | null
+  is_active?: boolean
+}
+
+export function getAllServices(token: string) {
+  return apiRequest<Service[]>('/services/admin/all', {
+    token,
+  })
+}
+
+export function createService(data: ServiceWriteData, token: string) {
+  return apiRequest<Service>('/services', {
+    method: 'POST',
+    token,
+    body: JSON.stringify(data),
+  })
+}
+
+export function updateService(
+  serviceId: number,
+  data: Partial<ServiceWriteData>,
+  token: string,
+) {
+  return apiRequest<Service>(`/services/${serviceId}`, {
+    method: 'PATCH',
+    token,
+    body: JSON.stringify(data),
+  })
+}
+
+export function deleteService(serviceId: number, token: string) {
+  return apiRequest<Service>(`/services/${serviceId}`, {
+    method: 'DELETE',
+    token,
+  })
+}

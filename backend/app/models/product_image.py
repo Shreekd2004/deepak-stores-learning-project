@@ -1,8 +1,10 @@
+from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import ForeignKey, Integer, String
+from sqlalchemy import DateTime, ForeignKey, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.time import utc_now
 from app.db.database import Base
 
 if TYPE_CHECKING:
@@ -26,6 +28,22 @@ class ProductImage(Base):
         nullable=False,
     )
 
+    original_filename: Mapped[str] = mapped_column(
+        String(255),
+        nullable=False,
+    )
+
+    content_type: Mapped[str] = mapped_column(
+        String(100),
+        nullable=False,
+    )
+
+    size_bytes: Mapped[int] = mapped_column(
+        Integer,
+        nullable=False,
+        default=0,
+    )
+
     alt_text: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,
@@ -35,6 +53,12 @@ class ProductImage(Base):
         Integer,
         nullable=False,
         default=0,
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        default=utc_now,
+        nullable=False,
     )
 
     product: Mapped["Product"] = relationship(

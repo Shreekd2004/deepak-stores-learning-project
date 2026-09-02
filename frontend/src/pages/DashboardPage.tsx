@@ -192,12 +192,20 @@ function DashboardPage() {
             </p>
           </div>
 
-          <Link
-            to="/"
-            className="font-medium text-blue-600 hover:text-blue-700"
-          >
-            Back to Store
-          </Link>
+          <div className="flex gap-4">
+            <Link
+              to="/dashboard/service-requests"
+              className="font-medium text-blue-600 hover:text-blue-700"
+            >
+              Service Requests Dashboard
+            </Link>
+            <Link
+              to="/"
+              className="font-medium text-blue-600 hover:text-blue-700"
+            >
+              Back to Store
+            </Link>
+          </div>
         </div>
 
         {error && (

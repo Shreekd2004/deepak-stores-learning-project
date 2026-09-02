@@ -121,13 +121,9 @@ function HomePage() {
           {categories.length > 0 ? (
             <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               {categories.map((category) => (
-                <button
+                <Link
                   key={category.id}
-                  type="button"
-                  onClick={() => {
-                    setSearch('')
-                    loadData('')
-                  }}
+                  to={`/categories/${category.id}`}
                   className="rounded-xl border bg-white p-5 text-left shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
                 >
                   <h3 className="font-semibold">
@@ -139,7 +135,7 @@ function HomePage() {
                       {category.description}
                     </p>
                   )}
-                </button>
+                </Link>
               ))}
             </div>
           ) : (
@@ -187,9 +183,19 @@ function HomePage() {
                   key={product.id}
                   className="overflow-hidden rounded-xl border bg-white shadow-sm transition hover:-translate-y-1 hover:shadow-lg"
                 >
-                  {/* Product image placeholder */}
-                  <div className="flex h-48 items-center justify-center bg-gray-100">
-                    <span className="text-5xl">🛍️</span>
+                  {/* Product image */}
+                  <div className="relative h-48 bg-gray-100 overflow-hidden">
+                    {product.images && product.images.length > 0 ? (
+                      <img
+                        src={`/api/v1/products/${product.id}/images/${product.images[0].id}/public`}
+                        alt={product.name}
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full items-center justify-center">
+                        <span className="text-5xl">🛍️</span>
+                      </div>
+                    )}
                   </div>
 
                   <div className="p-5">

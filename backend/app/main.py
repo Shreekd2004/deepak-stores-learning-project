@@ -2,18 +2,31 @@ import uuid
 from contextlib import asynccontextmanager
 
 import structlog.contextvars
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi.errors import RateLimitExceeded
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.api.v1.auth import router as auth_router
 from app.api.v1.categories import router as categories_router
+from app.api.v1.enquiries import router as enquiries_router
+from app.api.v1.notifications import router as notifications_router
 from app.api.v1.orders import router as orders_router
 from app.api.v1.products import router as products_router
 from app.api.v1.services import router as services_router
 from app.core.logging import configure_logging, get_logger
+from app.core.rate_limit import limiter
 
 logger = get_logger(__name__)
+
+
+def rate_limit_exceeded_handler(request: Request, exc: Exception) -> Response:
+    from slowapi.errors import RateLimitExceeded
+
+    from app.core.rate_limit import rate_limit_exceeded_handler as _handler
+
+    assert isinstance(exc, RateLimitExceeded)
+    return _handler(request, exc)
 
 
 class RequestIDMiddleware(BaseHTTPMiddleware):
@@ -38,6 +51,9 @@ app = FastAPI(
     version="0.1.0",
     lifespan=lifespan,
 )
+
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
 
 app.add_middleware(RequestIDMiddleware)
 
@@ -80,5 +96,15 @@ def health_check():
 
 app.include_router(
     services_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    enquiries_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    notifications_router,
     prefix="/api/v1",
 )

@@ -151,10 +151,16 @@ function ServiceDetailsPage() {
 
           <div className="mt-8">
             <Link
-              to={`/services/${service.slug}/request`}
+              to={
+                service.flow_type === 'enquiry'
+                  ? '/enquiries'
+                  : `/services/${service.slug}/request`
+              }
               className="inline-block rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white hover:bg-blue-700"
             >
-              Request This Service
+              {service.flow_type === 'enquiry'
+                ? 'Submit Enquiry'
+                : 'Request This Service'}
             </Link>
           </div>
         </div>

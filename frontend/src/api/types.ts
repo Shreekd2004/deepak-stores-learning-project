@@ -4,6 +4,8 @@ export interface User {
   full_name: string
   role: string
   is_active: boolean
+  created_at: string
+  updated_at: string
 }
 
 export interface TokenResponse {
@@ -21,6 +23,16 @@ export interface Category {
   updated_at: string
 }
 
+export interface ProductImage {
+  id: number
+  product_id: number
+  storage_key: string
+  original_filename: string
+  content_type: string
+  size_bytes: number
+  sort_order: number
+}
+
 export interface Product {
   id: number
   category_id: number
@@ -33,6 +45,7 @@ export interface Product {
   is_active: boolean
   created_at: string
   updated_at: string
+  images: ProductImage[]
 }
 
 export interface ProductListResponse {
@@ -57,6 +70,7 @@ export interface Order {
   status: string
   total_amount: number
   items: OrderItem[]
+  created_at: string
 }
 
 export interface Service {
@@ -146,4 +160,40 @@ export interface UploadResponse {
   checksum: string
   service_request_id: number | null
   created_at: string
+}
+
+export type EnquiryServiceType =
+  | 'mobile_recharge'
+  | 'bank_account_assistance'
+  | 'life_insurance_assistance'
+
+export type EnquiryStatus =
+  | 'new'
+  | 'contacted'
+  | 'resolved'
+  | 'closed'
+
+export interface EnquiryCreate {
+  service_type: EnquiryServiceType
+  name: string
+  phone: string
+  message: string
+  preferred_contact_time: string
+  consent: boolean
+}
+
+export interface Enquiry {
+  id: number
+  service_type: EnquiryServiceType
+  customer_id: number | null
+  name: string
+  phone: string
+  message: string
+  preferred_contact_time: string
+  consent_at: string
+  status: EnquiryStatus
+  assigned_staff_id: number | null
+  internal_notes: string | null
+  created_at: string
+  updated_at: string
 }
