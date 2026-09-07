@@ -5,8 +5,8 @@
 - React with TypeScript and Vite.
 - React Router for routes.
 - A small API client that centralises base URL, authentication headers, errors, and request typing.
-- A server-state library such as TanStack Query for caching, loading, retries, and invalidation.
-- React Hook Form and Zod for forms and validation.
+- A server-state library such as TanStack Query for caching, loading, retries, and invalidation. **As implemented (Phase 5.5):** TanStack Query not adopted; hand-rolled fetch helpers + component state are a deliberate minimal choice. Revisit if data flows get complex.
+- React Hook Form and Zod for forms and validation. **As implemented (Phase 5.5):** not adopted; forms use plain controlled state + server-side validation as the authority.
 - Keep the cart in local storage initially. Sync it to accounts only after account functionality is stable.
 - Add component tests for important forms and checkout behaviour.
 
@@ -75,7 +75,7 @@ PostgreSQL is required because Redis is not a relational source of truth.
 | `uploads` | id, storage_key, original_filename, content_type, size_bytes, checksum, uploaded_by, service_request_id |
 | `enquiries` | id, service_type, name, phone, message, consent_at, status, assigned_to, staff_notes |
 | `notifications` | id, channel, recipient, template, payload_json, status, provider_message_id, error_message |
-| `audit_logs` | id, actor_id, entity_type, entity_id, action, before_json, after_json, created_at |
+| `audit_logs` | id, actor_user_id, entity_type, entity_id, action, details (JSON string), created_at — implemented in Phase 5.5 |
 
 Use UUID primary keys for public-facing resources. Add sequential internal numbers only where staff benefits from them.
 
@@ -93,20 +93,20 @@ Use UUID primary keys for public-facing resources. Add sequential internal numbe
 
 ### Public API
 
-- `GET /api/v1/products`
-- `GET /api/v1/products/{slug}`
+- `GET /api/v1/products` (supports `low_stock=true`, Phase 5.5)
+- `GET /api/v1/products/{slug}` — implemented as `GET /api/v1/products/slug/{slug}`
 - `GET /api/v1/categories`
 - `GET /api/v1/services`
 - `GET /api/v1/services/{slug}`
 - `POST /api/v1/orders`
-- `POST /api/v1/service-requests`
-- `POST /api/v1/uploads`
+- `POST /api/v1/service-requests` — implemented as `POST /api/v1/services/requests`
+- `POST /api/v1/uploads` — implemented nested as `POST /api/v1/services/requests/{id}/uploads`
 - `POST /api/v1/enquiries`
 - `POST /api/v1/auth/register`
 - `POST /api/v1/auth/login`
-- `POST /api/v1/auth/logout`
-- `GET /api/v1/me/orders`
-- `GET /api/v1/me/service-requests`
+- `POST /api/v1/auth/logout` — added in Phase 5.5 (stateless JWT; client-side invalidation)
+- `GET /api/v1/me/orders` — implemented as `GET /api/v1/orders`
+- `GET /api/v1/me/service-requests` — implemented as `GET /api/v1/services/requests`
 
 ### Staff API
 
@@ -117,7 +117,7 @@ Use UUID primary keys for public-facing resources. Add sequential internal numbe
 - Inventory adjustment endpoint with a mandatory reason.
 - `GET /api/v1/admin/audit-logs`
 
-Every list endpoint uses pagination. Define `page`, `page_size`, `search`, `status`, `sort`, and `order` early.
+Every list endpoint uses pagination. Define `page`, `page_size`, `search`, `status`, `sort`, and `order` early. **Known debt (Phase 5.5):** staff list endpoints (`/orders/admin/all`, `/enquiries/admin/all`, `/services/requests/admin/all`, `/notifications/admin/all`) are currently unpaginated — paginate them before production.
 
 ## Security and Privacy
 

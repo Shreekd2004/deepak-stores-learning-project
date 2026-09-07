@@ -6,7 +6,7 @@ import {
   type ReactNode,
 } from 'react'
 
-import { getCurrentUser } from '../api/auth'
+import { getCurrentUser, logout as logoutRequest } from '../api/auth'
 import type { User } from '../api/types'
 
 const TOKEN_KEY = 'deepak-stores-token'
@@ -67,6 +67,11 @@ export function AuthProvider({
   }
 
   function logout() {
+    if (token) {
+      // Notify the API (best-effort); JWT invalidation is client-side.
+      void logoutRequest(token).catch(() => undefined)
+    }
+
     localStorage.removeItem(TOKEN_KEY)
 
     setToken(null)

@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from slowapi.errors import RateLimitExceeded
 from starlette.middleware.base import BaseHTTPMiddleware
 
+from app.api.v1.admin import router as admin_router
 from app.api.v1.auth import router as auth_router
 from app.api.v1.categories import router as categories_router
 from app.api.v1.enquiries import router as enquiries_router
@@ -106,5 +107,10 @@ app.include_router(
 
 app.include_router(
     notifications_router,
+    prefix="/api/v1",
+)
+
+app.include_router(
+    admin_router,
     prefix="/api/v1",
 )

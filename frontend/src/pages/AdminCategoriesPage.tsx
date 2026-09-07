@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 
 import Navbar from '../components/Navbar'
 import {
@@ -33,10 +33,11 @@ function AdminCategoriesPage() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
 
-  async function loadCategories() {
+  const loadCategories = useCallback(async () => {
     try {
+      const data = await getCategories({ include_inactive: true })
+      setCategories(data)
       setError('')
-      setCategories(await getCategories({ include_inactive: true }))
     } catch (err) {
       setError(
         err instanceof Error
@@ -46,13 +47,21 @@ function AdminCategoriesPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
-    if (!authLoading) {
-      loadCategories()
+    if (authLoading) {
+      return
     }
-  }, [authLoading])
+
+    const timeoutId = window.setTimeout(() => {
+      void loadCategories()
+    }, 0)
+
+    return () => {
+      window.clearTimeout(timeoutId)
+    }
+  }, [authLoading, loadCategories])
 
   function startEdit(category: Category) {
     setEditingId(category.id)

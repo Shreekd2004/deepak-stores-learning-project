@@ -1,8 +1,11 @@
+from datetime import UTC, datetime
+
 from fastapi import (
     APIRouter,
     Depends,
     File,
     HTTPException,
+    Request,
     UploadFile,
     status,
 )
@@ -14,6 +17,8 @@ from app.core.dependencies import (
     require_admin,
     require_staff,
 )
+from app.core.logging import get_logger
+from app.core.rate_limit import limiter
 from app.db.database import get_db
 from app.models.user import User
 from app.schemas.service import (
@@ -43,6 +48,8 @@ from app.services.service_service import (
 )
 from app.services.upload_service import save_upload, storage
 
+logger = get_logger(__name__)
+
 router = APIRouter(
     prefix="/services",
     tags=["Services"],
@@ -64,11 +71,34 @@ def get_services_endpoint(
     response_model=ServiceRequestResponse,
     status_code=status.HTTP_201_CREATED,
 )
+@limiter.limit("30 per hour")
 def create_service_request_endpoint(
+    request: Request,
     request_data: ServiceRequestCreate,
     db: Session = Depends(get_db),
     current_user: User | None = Depends(get_optional_current_user),
 ):
+    # Honeypot check: bots fill the hidden "website" field. Pretend success
+    # without storing anything so bots cannot tell they were filtered.
+    if request_data.website:
+        logger.info("honeypot_service_request_discarded")
+        now = datetime.now(UTC)
+        return ServiceRequestResponse(
+            id=0,
+            service_id=request_data.service_id,
+            customer_id=None,
+            customer_name=request_data.customer_name,
+            phone=request_data.phone,
+            email=request_data.email,
+            requirements=request_data.requirements,
+            service_details=request_data.service_details,
+            status="submitted",
+            quoted_amount=None,
+            desired_completion_time=request_data.desired_completion_time,
+            created_at=now,
+            updated_at=now,
+        )
+
     try:
         return create_service_request(
             db=db,
@@ -129,6 +159,7 @@ def update_service_request_endpoint(
             db=db,
             request_id=request_id,
             update_data=update_data,
+            actor_id=current_user.id,
         )
 
     except ValueError as error:
@@ -151,14 +182,16 @@ def update_service_request_endpoint(
     "",
     response_model=ServiceResponse,
     status_code=status.HTTP_201_CREATED,
-    dependencies=[Depends(require_admin)],
 )
 def create_service_endpoint(
     service_data: ServiceCreate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
 ):
     try:
-        return create_service(db=db, service_data=service_data)
+        return create_service(
+            db=db, service_data=service_data, actor_id=current_user.id
+        )
     except ValueError as error:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -180,18 +213,19 @@ def get_all_services_endpoint(
 @router.patch(
     "/{service_id}",
     response_model=ServiceResponse,
-    dependencies=[Depends(require_admin)],
 )
 def update_service_endpoint(
     service_id: int,
     service_data: ServiceUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
 ):
     try:
         service = update_service(
             db=db,
             service_id=service_id,
             service_data=service_data,
+            actor_id=current_user.id,
         )
     except ValueError as error:
         raise HTTPException(
@@ -211,13 +245,13 @@ def update_service_endpoint(
 @router.delete(
     "/{service_id}",
     response_model=ServiceResponse,
-    dependencies=[Depends(require_admin)],
 )
 def delete_service_endpoint(
     service_id: int,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
 ):
-    service = delete_service(db=db, service_id=service_id)
+    service = delete_service(db=db, service_id=service_id, actor_id=current_user.id)
 
     if service is None:
         raise HTTPException(
@@ -261,7 +295,9 @@ def get_service_endpoint(
     response_model=UploadResponse,
     status_code=status.HTTP_201_CREATED,
 )
+@limiter.limit("60 per hour")
 def upload_service_request_file(
+    request: Request,
     request_id: int,
     file: UploadFile = File(...),
     db: Session = Depends(get_db),

@@ -15,8 +15,6 @@ ALLOWED_CONTENT_TYPES = {
     "application/pdf",
     "image/jpeg",
     "image/png",
-    "image/webp",
-    "text/plain",
 }
 
 MAX_FILENAME_LENGTH = 255

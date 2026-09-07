@@ -1,5 +1,6 @@
 import uuid
 from pathlib import Path
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -7,6 +8,7 @@ from app.core.config import BASE_DIR, settings
 from app.models.product import Product
 from app.models.product_image import ProductImage
 from app.schemas.product import InventoryAdjustmentRequest, ProductCreate, ProductUpdate
+from app.services.audit_service import write_audit_log
 from app.storage.local import LocalStorage
 
 storage = LocalStorage()
@@ -39,7 +41,22 @@ def adjust_inventory(
     if product.stock_quantity + adjustment.quantity_change < 0:
         raise ValueError("Insufficient stock for adjustment")
 
+    previous_stock = product.stock_quantity
     product.stock_quantity += adjustment.quantity_change
+
+    write_audit_log(
+        db,
+        action="inventory_adjustment",
+        entity_type="product",
+        entity_id=product.id,
+        actor_user_id=adjusted_by,
+        details={
+            "previous_stock": previous_stock,
+            "quantity_change": adjustment.quantity_change,
+            "new_stock": product.stock_quantity,
+            "reason": adjustment.reason,
+        },
+    )
 
     db.commit()
     db.refresh(product)
@@ -50,6 +67,7 @@ def adjust_inventory(
 def create_product(
     db: Session,
     product_data: ProductCreate,
+    actor_id: int | None = None,
 ) -> Product:
     existing_product = db.scalar(
         select(Product).where(
@@ -74,6 +92,17 @@ def create_product(
     )
 
     db.add(product)
+    db.flush()
+
+    write_audit_log(
+        db,
+        action="create",
+        entity_type="product",
+        entity_id=product.id,
+        actor_user_id=actor_id,
+        details={"name": product.name, "sku": product.sku},
+    )
+
     db.commit()
     db.refresh(product)
 
@@ -89,6 +118,7 @@ def get_products(
     min_price: int | None = None,
     max_price: int | None = None,
     include_inactive: bool = False,
+    low_stock: bool = False,
 ):
     statement = (
         select(Product)
@@ -113,6 +143,12 @@ def get_products(
     # Maximum price filter
     if max_price is not None:
         statement = statement.where(Product.price <= max_price)
+
+    # Low-stock filter (threshold comes from settings)
+    if low_stock:
+        statement = statement.where(
+            Product.stock_quantity <= settings.LOW_STOCK_THRESHOLD
+        )
 
     # Count matching products
     count_statement = select(func.count()).select_from(statement.subquery())
@@ -158,6 +194,7 @@ def update_product(
     db: Session,
     product_id: int,
     product_data: ProductUpdate,
+    actor_id: int | None = None,
 ) -> Product | None:
     product = db.scalar(select(Product).where(Product.id == product_id))
 
@@ -193,6 +230,15 @@ def update_product(
     for field, value in update_data.items():
         setattr(product, field, value)
 
+    write_audit_log(
+        db,
+        action="update",
+        entity_type="product",
+        entity_id=product.id,
+        actor_user_id=actor_id,
+        details={"changed_fields": sorted(update_data.keys())},
+    )
+
     db.commit()
     db.refresh(product)
 
@@ -202,6 +248,7 @@ def update_product(
 def delete_product(
     db: Session,
     product_id: int,
+    actor_id: int | None = None,
 ) -> Product | None:
     product = db.scalar(select(Product).where(Product.id == product_id))
 
@@ -209,6 +256,15 @@ def delete_product(
         return None
 
     product.is_active = False
+
+    write_audit_log(
+        db,
+        action="delete",
+        entity_type="product",
+        entity_id=product.id,
+        actor_user_id=actor_id,
+        details={"name": product.name, "sku": product.sku},
+    )
 
     db.commit()
     db.refresh(product)
@@ -247,7 +303,9 @@ def validate_image_upload(
     safe_filename = sanitize_filename(filename)
 
     if content_type not in ALLOWED_IMAGE_TYPES:
-        raise ValueError(f"Unsupported image type: {content_type}. Allowed: JPEG, PNG, WebP")
+        raise ValueError(
+            f"Unsupported image type: {content_type}. Allowed: JPEG, PNG, WebP"
+        )
 
     if size_bytes <= 0:
         raise ValueError("Uploaded file is empty")
@@ -291,9 +349,14 @@ def save_product_image(
         storage.save(file_path=temporary_path, storage_key=storage_key)
 
         # Determine sort_order (next available)
-        max_sort = db.scalar(
-            select(func.max(ProductImage.sort_order)).where(ProductImage.product_id == product.id)
-        ) or -1
+        max_sort = (
+            db.scalar(
+                select(func.max(ProductImage.sort_order)).where(
+                    ProductImage.product_id == product.id
+                )
+            )
+            or -1
+        )
 
         image = ProductImage(
             product_id=product.id,
@@ -351,6 +414,8 @@ def reorder_product_images(
             ProductImage.id.in_(image_ids),
         )
     ).all()
+
+    images = list(images)
 
     image_map = {img.id: img for img in images}
     for idx, img_id in enumerate(image_ids):

@@ -65,6 +65,13 @@ export function register(data: RegisterRequest) {
   })
 }
 
+export function logout(token: string) {
+  return apiRequest<void>('/auth/logout', {
+    method: 'POST',
+    token,
+  })
+}
+
 export function getCurrentUser(token: string) {
   return apiRequest<User>('/auth/me', {
     token,

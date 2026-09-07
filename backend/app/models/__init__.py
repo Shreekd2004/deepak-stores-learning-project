@@ -1,3 +1,4 @@
+from app.models.audit_log import AuditLog
 from app.models.category import Category
 from app.models.enquiry import Enquiry
 from app.models.notification import NotificationAudit
@@ -13,6 +14,7 @@ from app.models.upload import Upload
 from app.models.user import User
 
 __all__ = [
+    "AuditLog",
     "Category",
     "NotificationAudit",
     "Order",

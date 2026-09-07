@@ -12,6 +12,7 @@ from app.schemas.service import (
     ServiceUpdate,
     validate_service_details,
 )
+from app.services.audit_service import write_audit_log
 from app.tasks.service_request_notifications import (
     send_service_request_notification,
 )
@@ -80,6 +81,7 @@ def get_service_by_slug(
 def create_service(
     db: Session,
     service_data: ServiceCreate,
+    actor_id: int | None = None,
 ) -> Service:
     existing = db.scalar(select(Service).where(Service.slug == service_data.slug))
     if existing is not None:
@@ -96,6 +98,17 @@ def create_service(
     )
 
     db.add(service)
+    db.flush()
+
+    write_audit_log(
+        db,
+        action="create",
+        entity_type="service",
+        entity_id=service.id,
+        actor_user_id=actor_id,
+        details={"name": service.name, "slug": service.slug},
+    )
+
     db.commit()
     db.refresh(service)
 
@@ -106,6 +119,7 @@ def update_service(
     db: Session,
     service_id: int,
     service_data: ServiceUpdate,
+    actor_id: int | None = None,
 ) -> Service | None:
     service = get_service_by_id(db=db, service_id=service_id)
 
@@ -135,6 +149,15 @@ def update_service(
     if service_data.is_active is not None:
         service.is_active = service_data.is_active
 
+    write_audit_log(
+        db,
+        action="update",
+        entity_type="service",
+        entity_id=service.id,
+        actor_user_id=actor_id,
+        details={"name": service.name, "slug": service.slug},
+    )
+
     db.commit()
     db.refresh(service)
 
@@ -144,11 +167,21 @@ def update_service(
 def delete_service(
     db: Session,
     service_id: int,
+    actor_id: int | None = None,
 ) -> Service | None:
     service = get_service_by_id(db=db, service_id=service_id)
 
     if service is None:
         return None
+
+    write_audit_log(
+        db,
+        action="delete",
+        entity_type="service",
+        entity_id=service.id,
+        actor_user_id=actor_id,
+        details={"name": service.name, "slug": service.slug},
+    )
 
     db.delete(service)
     db.commit()
@@ -242,6 +275,7 @@ def update_service_request_by_staff(
     db: Session,
     request_id: int,
     update_data: ServiceRequestStaffUpdate,
+    actor_id: int | None = None,
 ) -> ServiceRequest | None:
     service_request = get_service_request(
         db=db,
@@ -268,6 +302,21 @@ def update_service_request_by_staff(
 
     if update_data.staff_notes is not None:
         service_request.staff_notes = update_data.staff_notes
+
+    write_audit_log(
+        db,
+        action="service_request_update",
+        entity_type="service_request",
+        entity_id=service_request.id,
+        actor_user_id=actor_id,
+        details={
+            "changed_fields": [
+                field
+                for field in ("status", "quoted_amount", "staff_notes")
+                if getattr(update_data, field) is not None
+            ],
+        },
+    )
 
     db.commit()
     db.refresh(service_request)

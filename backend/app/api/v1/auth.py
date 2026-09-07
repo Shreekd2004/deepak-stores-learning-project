@@ -89,6 +89,17 @@ def login(
     }
 
 
+@router.post(
+    "/logout",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+def logout():
+    # Tokens are stateless JWTs, so invalidation happens client-side.
+    # This endpoint exists to complete the auth API contract and to give
+    # future token revocation (deny-list) a stable entry point.
+    return None
+
+
 @router.get(
     "/me",
     response_model=UserResponse,

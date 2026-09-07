@@ -3,11 +3,13 @@ from sqlalchemy.orm import Session
 
 from app.models.category import Category
 from app.schemas.category import CategoryCreate, CategoryUpdate
+from app.services.audit_service import write_audit_log
 
 
 def create_category(
     db: Session,
     category_data: CategoryCreate,
+    actor_id: int | None = None,
 ) -> Category:
     existing_category = db.scalar(
         select(Category).where(Category.slug == category_data.slug)
@@ -23,6 +25,17 @@ def create_category(
     )
 
     db.add(category)
+    db.flush()
+
+    write_audit_log(
+        db,
+        action="create",
+        entity_type="category",
+        entity_id=category.id,
+        actor_user_id=actor_id,
+        details={"name": category.name, "slug": category.slug},
+    )
+
     db.commit()
     db.refresh(category)
 
@@ -62,6 +75,7 @@ def update_category(
     db: Session,
     category_id: int,
     category_data: CategoryUpdate,
+    actor_id: int | None = None,
 ) -> Category | None:
     category = db.scalar(select(Category).where(Category.id == category_id))
 
@@ -85,6 +99,15 @@ def update_category(
     for field, value in update_data.items():
         setattr(category, field, value)
 
+    write_audit_log(
+        db,
+        action="update",
+        entity_type="category",
+        entity_id=category.id,
+        actor_user_id=actor_id,
+        details={"changed_fields": sorted(update_data.keys())},
+    )
+
     db.commit()
     db.refresh(category)
 
@@ -94,6 +117,7 @@ def update_category(
 def delete_category(
     db: Session,
     category_id: int,
+    actor_id: int | None = None,
 ) -> Category | None:
     category = db.scalar(select(Category).where(Category.id == category_id))
 
@@ -101,6 +125,15 @@ def delete_category(
         return None
 
     category.is_active = False
+
+    write_audit_log(
+        db,
+        action="delete",
+        entity_type="category",
+        entity_id=category.id,
+        actor_user_id=actor_id,
+        details={"name": category.name, "slug": category.slug},
+    )
 
     db.commit()
     db.refresh(category)

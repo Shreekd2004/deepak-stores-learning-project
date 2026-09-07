@@ -42,6 +42,11 @@ class EnquiryCreate(BaseModel):
 
     consent: bool
 
+    # Honeypot anti-spam field. Legitimate customers never see or fill this
+    # hidden input; bots that fill it get a success-looking response but no
+    # enquiry is created.
+    website: str | None = Field(default=None, max_length=255)
+
 
 class EnquiryResponse(BaseModel):
     id: int

@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 
 import Navbar from '../components/Navbar'
 import {
@@ -50,15 +50,15 @@ function AdminServicesPage() {
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
 
-  async function loadServices() {
+  const loadServices = useCallback(async () => {
     if (!token) {
       setLoading(false)
       return
     }
 
     try {
-      setError('')
       setServices(await getAllServices(token))
+      setError('')
     } catch (err) {
       setError(
         err instanceof Error
@@ -68,13 +68,21 @@ function AdminServicesPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [token])
 
   useEffect(() => {
-    if (!authLoading) {
-      loadServices()
+    if (authLoading) {
+      return
     }
-  }, [token, authLoading])
+
+    const timeoutId = window.setTimeout(() => {
+      void loadServices()
+    }, 0)
+
+    return () => {
+      window.clearTimeout(timeoutId)
+    }
+  }, [authLoading, loadServices])
 
   function startEdit(service: Service) {
     setEditingId(service.id)

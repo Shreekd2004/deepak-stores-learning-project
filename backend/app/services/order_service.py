@@ -6,6 +6,7 @@ from app.models.order_item import OrderItem
 from app.models.order_status_history import OrderStatusHistory
 from app.models.product import Product
 from app.schemas.order import OrderCreate
+from app.services.audit_service import write_audit_log
 
 ORDER_STATUSES = {
     "pending_confirmation",
@@ -234,6 +235,19 @@ def update_order_status_by_staff(
         new_status=new_status,
         changed_by=changed_by,
         note=note,
+    )
+
+    write_audit_log(
+        db,
+        action="order_status_change",
+        entity_type="order",
+        entity_id=order.id,
+        actor_user_id=changed_by,
+        details={
+            "old_status": old_status,
+            "new_status": new_status,
+            "note": note,
+        },
     )
 
     db.commit()

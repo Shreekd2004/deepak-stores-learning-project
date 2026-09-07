@@ -58,6 +58,13 @@ def test_register_duplicate_email(client, db_session):
     assert response.json()["detail"] == "Email already registered"
 
 
+def test_logout_returns_no_content(client):
+    response = client.post("/api/v1/auth/logout")
+
+    assert response.status_code == 204
+    assert response.content == b""
+
+
 def test_login_success(client, db_session):
     user = User(
         email="login@test.com",

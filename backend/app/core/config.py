@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     UPLOAD_DIR: str = "storage"
     MAX_UPLOAD_SIZE_BYTES: int = 10 * 1024 * 1024
 
+    LOW_STOCK_THRESHOLD: int = 5
+
     model_config = SettingsConfigDict(
         env_file=BASE_DIR / ".env",
         env_file_encoding="utf-8",

@@ -1,4 +1,6 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import (
@@ -6,6 +8,8 @@ from app.core.dependencies import (
     get_optional_current_user,
     require_staff,
 )
+from app.core.logging import get_logger
+from app.core.rate_limit import limiter
 from app.db.database import get_db
 from app.models.user import User
 from app.schemas.enquiry import (
@@ -21,6 +25,8 @@ from app.services.enquiry_service import (
 )
 from app.tasks.enquiry_notifications import send_enquiry_notification
 
+logger = get_logger(__name__)
+
 router = APIRouter(
     prefix="/enquiries",
     tags=["Enquiries"],
@@ -32,11 +38,34 @@ router = APIRouter(
     response_model=EnquiryResponse,
     status_code=status.HTTP_201_CREATED,
 )
+@limiter.limit("20 per hour")
 def create_enquiry_endpoint(
+    request: Request,
     enquiry_data: EnquiryCreate,
     db: Session = Depends(get_db),
     current_user: User | None = Depends(get_optional_current_user),
 ):
+    # Honeypot check: bots fill the hidden "website" field. Pretend success
+    # without storing anything so bots cannot tell they were filtered.
+    if enquiry_data.website:
+        logger.info("honeypot_enquiry_discarded")
+        now = datetime.now(UTC)
+        return EnquiryResponse(
+            id=0,
+            service_type=enquiry_data.service_type,
+            customer_id=None,
+            name=enquiry_data.name,
+            phone=enquiry_data.phone,
+            message=enquiry_data.message,
+            preferred_contact_time=enquiry_data.preferred_contact_time,
+            consent_at=now,
+            status="new",
+            assigned_staff_id=None,
+            internal_notes=None,
+            created_at=now,
+            updated_at=now,
+        )
+
     try:
         enquiry = create_enquiry(
             db=db,

@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import sessionmaker
 
+from app.core.rate_limit import limiter
 from app.core.security import hash_password
 from app.db.database import get_db
 from app.main import app
@@ -29,12 +30,19 @@ TestingSessionLocal = sessionmaker(
 )
 
 
+@pytest.fixture(autouse=True)
+def reset_rate_limiter():
+    limiter.reset()
+    yield
+
+
 @pytest.fixture
 def db_session():
     connection = test_engine.connect()
 
     # Start with a completely clean test database.
     tables = [
+        "audit_logs",
         "password_reset_tokens",
         "uploads",
         "service_requests",

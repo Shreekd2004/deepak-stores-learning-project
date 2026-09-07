@@ -144,6 +144,9 @@ class ServiceRequestCreate(BaseModel):
 
     desired_completion_time: datetime | None = None
 
+    # Honeypot anti-spam field. See EnquiryCreate.website.
+    website: str | None = Field(default=None, max_length=255)
+
 
 class ServiceRequestResponse(BaseModel):
     """Customer-facing response. Deliberately excludes staff_notes, which

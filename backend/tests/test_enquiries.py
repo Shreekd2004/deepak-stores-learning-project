@@ -1,3 +1,5 @@
+from typing import Any
+
 import pytest
 
 from app.models.user import User
@@ -10,8 +12,8 @@ from app.services.enquiry_service import (
 )
 
 
-def make_enquiry_data(**overrides):
-    data = {
+def make_enquiry_data(**overrides: Any) -> EnquiryCreate:
+    data: dict[str, Any] = {
         "service_type": "mobile_recharge",
         "name": "Test Customer",
         "phone": "9876543210",

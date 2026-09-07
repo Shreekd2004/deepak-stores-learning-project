@@ -33,6 +33,7 @@ function ServiceRequestPage() {
     user?.email ?? '',
   )
   const [requirements, setRequirements] = useState('')
+  const [website, setWebsite] = useState('')
   const [desiredCompletionTime, setDesiredCompletionTime] =
     useState('')
 
@@ -222,6 +223,7 @@ function ServiceRequestPage() {
       const request = await createServiceRequest(
         {
           service_id: service.id,
+          website: website || undefined,
           customer_name: customerName.trim(),
           phone: phone.trim(),
           email: email.trim() || undefined,
@@ -347,6 +349,19 @@ function ServiceRequestPage() {
             onSubmit={handleSubmit}
             className="mt-8 space-y-6"
           >
+            <input
+              type="text"
+              name="website"
+              autoComplete="off"
+              tabIndex={-1}
+              aria-hidden="true"
+              style={{ position: 'absolute', left: '-9999px' }}
+              value={website}
+              onChange={(event) =>
+                setWebsite(event.target.value)
+              }
+            />
+
             <div>
               <label
                 htmlFor="customer-name"

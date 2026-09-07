@@ -57,7 +57,7 @@ Mobile recharge, bank account opening assistance, and life insurance policy assi
 - Browse public pages, products, categories, and services.
 - Search the catalogue.
 - Add items to a browser-local cart.
-- Submit a guest order or service enquiry.
+- Submit a service enquiry without an account (orders require sign-in for now; see Orders).
 
 ### Customer
 
@@ -97,7 +97,7 @@ Use role-based access control. Never rely on a hidden frontend button for author
 ### Buy a Catalogue Item
 
 1. Customer browses or searches products and adds them to the cart.
-2. Customer checks out as a guest or signed-in customer, selects shop pickup, and submits contact details.
+2. Customer checks out as a signed-in customer, selects shop pickup, and submits contact details. (Guest checkout is deferred; see Orders below.)
 3. Backend creates an order with status `pending_confirmation`.
 4. Staff changes the order to `confirmed` or `cancelled` after checking availability.
 5. Customer receives status updates, then collects and pays at the shop.
@@ -128,7 +128,7 @@ Use role-based access control. Never rely on a hidden frontend button for author
 
 ### Orders
 
-- Support guest checkout with name, phone, and optional email.
+- ~~Support guest checkout with name, phone, and optional email.~~ **Deferred (documented deviation, Phase 5.5, 2026-09):** checkout requires a registered account; guest checkout is postponed until post-launch based on real demand.
 - Store product name and price snapshots on order items so catalogue changes do not alter history.
 - Statuses: `pending_confirmation`, `confirmed`, `ready_for_pickup`, `completed`, and `cancelled`.
 - Keep timestamped status history.

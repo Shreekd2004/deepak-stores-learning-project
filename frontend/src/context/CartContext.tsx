@@ -1,6 +1,7 @@
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
@@ -45,6 +46,14 @@ export function CartProvider({
   const [items, setItems] = useState<CartItem[]>([])
 
   /*
+   * Whether the cart for the current user has been
+   * loaded from localStorage. Saving is skipped until
+   * the load completes so the stored cart is not
+   * overwritten by the initial empty state.
+   */
+  const cartLoadedRef = useRef(false)
+
+  /*
    * Load the correct cart whenever the logged-in
    * user changes.
    */
@@ -53,8 +62,11 @@ export function CartProvider({
       return
     }
 
+    cartLoadedRef.current = false
+
     const timeoutId = window.setTimeout(() => {
       setItems(loadCart(userId))
+      cartLoadedRef.current = true
     }, 0)
 
     return () => {
@@ -66,7 +78,7 @@ export function CartProvider({
    * Save the cart belonging to the current user.
    */
   useEffect(() => {
-    if (authLoading) {
+    if (authLoading || !cartLoadedRef.current) {
       return
     }
 

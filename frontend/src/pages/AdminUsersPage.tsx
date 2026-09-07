@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
 
 import Navbar from '../components/Navbar'
 import {
@@ -46,10 +46,8 @@ function AdminUsersPage() {
 
   const PAGE_SIZE = 20
 
-  async function loadUsers() {
+  const loadUsers = useCallback(async () => {
     try {
-      setError('')
-
       const data = await getUsers(
         {
           page,
@@ -64,6 +62,7 @@ function AdminUsersPage() {
       setUsers(data.items)
       setTotal(data.total)
       setTotalPages(data.total_pages)
+      setError('')
     } catch (err) {
       setError(
         err instanceof Error
@@ -73,13 +72,21 @@ function AdminUsersPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [page, search, roleFilter, activeFilter, token])
 
   useEffect(() => {
-    if (!authLoading) {
-      loadUsers()
+    if (authLoading) {
+      return
     }
-  }, [authLoading, page, search, roleFilter, activeFilter])
+
+    const timeoutId = window.setTimeout(() => {
+      void loadUsers()
+    }, 0)
+
+    return () => {
+      window.clearTimeout(timeoutId)
+    }
+  }, [authLoading, loadUsers])
 
   function startEdit(user: User) {
     setEditingId(user.id)

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 
 import Navbar from '../components/Navbar'
+import { getDashboardStats } from '../api/admin'
 import { getCategories } from '../api/categories'
 import {
   adjustProductStock,
@@ -58,10 +59,38 @@ function AdminProductsPage() {
   const [pendingImages, setPendingImages] = useState<File[]>([])
   const fileInputRef = useRef<HTMLInputElement>(null)
 
-  async function loadData() {
-    try {
-      setError('')
+  const [lowStockThreshold, setLowStockThreshold] = useState(5)
 
+  const loadLowStockThreshold = useCallback(async () => {
+    if (!token) {
+      return
+    }
+
+    try {
+      const stats = await getDashboardStats(token)
+
+      setLowStockThreshold(stats.low_stock_threshold)
+    } catch {
+      setLowStockThreshold(5)
+    }
+  }, [token])
+
+  useEffect(() => {
+    if (authLoading) {
+      return
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      void loadLowStockThreshold()
+    }, 0)
+
+    return () => {
+      window.clearTimeout(timeoutId)
+    }
+  }, [authLoading, loadLowStockThreshold])
+
+  const loadData = useCallback(async () => {
+    try {
       const [productData, categoryData] = await Promise.all([
         getProducts({ page_size: 100, include_inactive: true }),
         getCategories({ include_inactive: true }),
@@ -69,6 +98,7 @@ function AdminProductsPage() {
 
       setProducts(productData.items)
       setCategories(categoryData)
+      setError('')
     } catch (err) {
       setError(
         err instanceof Error
@@ -78,13 +108,21 @@ function AdminProductsPage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
-    if (!authLoading) {
-      loadData()
+    if (authLoading) {
+      return
     }
-  }, [authLoading])
+
+    const timeoutId = window.setTimeout(() => {
+      void loadData()
+    }, 0)
+
+    return () => {
+      window.clearTimeout(timeoutId)
+    }
+  }, [authLoading, loadData])
 
   function startEdit(product: Product) {
     setEditingId(product.id)
@@ -766,15 +804,18 @@ function AdminProductsPage() {
                     <td className="px-6 py-4">
                       <span
                         className={
-                          product.stock_quantity <= 5
+                          product.stock_quantity <= lowStockThreshold
                             ? 'font-semibold text-red-600'
                             : ''
                         }
                       >
                         {product.stock_quantity}
-                        {product.stock_quantity <= 5 &&
-                          ' (low)'}
                       </span>
+                      {product.stock_quantity <= lowStockThreshold && (
+                        <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">
+                          Low stock
+                        </span>
+                      )}
                     </td>
 
                     <td className="px-6 py-4">

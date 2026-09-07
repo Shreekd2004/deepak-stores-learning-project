@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import { getCategories } from '../api/categories'
@@ -17,10 +17,9 @@ function HomePage() {
 
   const { addToCart } = useCart()
 
-  async function loadData(searchTerm = search) {
+  const loadData = useCallback(async (searchTerm: string) => {
     try {
       setLoading(true)
-      setError('')
 
       const [productsResponse, categoriesResponse] =
         await Promise.all([
@@ -34,6 +33,7 @@ function HomePage() {
 
       setProducts(productsResponse.items)
       setCategories(categoriesResponse)
+      setError('')
     } catch (err) {
       setError(
         err instanceof Error
@@ -43,7 +43,7 @@ function HomePage() {
     } finally {
       setLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
     const timeoutId = window.setTimeout(() => {
@@ -53,7 +53,7 @@ function HomePage() {
     return () => {
       window.clearTimeout(timeoutId)
     }
-  }, [])
+  }, [loadData])
 
   function handleSearch(
     event: React.FormEvent<HTMLFormElement>,

@@ -20,6 +20,7 @@ export interface ProductFilters {
   min_price?: number
   max_price?: number
   include_inactive?: boolean
+  low_stock?: boolean
 }
 
 export interface ProductImage {
@@ -61,6 +62,10 @@ export function getProducts(filters: ProductFilters = {}) {
 
   if (filters.include_inactive !== undefined) {
     params.set('include_inactive', String(filters.include_inactive))
+  }
+
+  if (filters.low_stock !== undefined) {
+    params.set('low_stock', String(filters.low_stock))
   }
 
   const query = params.toString()

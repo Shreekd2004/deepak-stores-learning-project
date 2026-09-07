@@ -48,7 +48,7 @@ def create_product_endpoint(
     current_user: User = Depends(require_admin),
 ):
     try:
-        return create_product(db, product_data)
+        return create_product(db, product_data, actor_id=current_user.id)
 
     except ValueError as error:
         raise HTTPException(
@@ -69,6 +69,7 @@ def get_products_endpoint(
     min_price: int | None = Query(default=None, ge=0),
     max_price: int | None = Query(default=None, ge=0),
     include_inactive: bool = Query(default=False),
+    low_stock: bool = Query(default=False),
     db: Session = Depends(get_db),
 ):
     return get_products(
@@ -80,6 +81,7 @@ def get_products_endpoint(
         min_price=min_price,
         max_price=max_price,
         include_inactive=include_inactive,
+        low_stock=low_stock,
     )
 
 
@@ -133,6 +135,7 @@ def update_product_endpoint(
             db=db,
             product_id=product_id,
             product_data=product_data,
+            actor_id=current_user.id,
         )
 
     except ValueError as error:
@@ -162,6 +165,7 @@ def delete_product_endpoint(
     product = delete_product(
         db=db,
         product_id=product_id,
+        actor_id=current_user.id,
     )
 
     if product is None:

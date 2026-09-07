@@ -58,6 +58,7 @@ function EnquiryPage() {
   const [message, setMessage] = useState('')
   const [preferredContactTime, setPreferredContactTime] = useState('')
   const [consent, setConsent] = useState(false)
+  const [website, setWebsite] = useState('')
 
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -85,6 +86,7 @@ function EnquiryPage() {
       await createEnquiry(
         {
           service_type: serviceType,
+          website: website || undefined,
           name: name.trim(),
           phone: phone.trim(),
           message: message.trim(),
@@ -270,6 +272,17 @@ function EnquiryPage() {
               className="mt-1 w-full rounded-lg border px-4 py-3"
             />
           </div>
+
+          <input
+            type="text"
+            name="website"
+            autoComplete="off"
+            tabIndex={-1}
+            aria-hidden="true"
+            style={{ position: 'absolute', left: '-9999px' }}
+            value={website}
+            onChange={(event) => setWebsite(event.target.value)}
+          />
 
           <label className="flex items-start gap-3 text-sm">
             <input

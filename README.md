@@ -9,7 +9,7 @@ A full-stack e-commerce application for a local multi-service shop, built with p
 - **Testing**: pytest (backend), Vitest + React Testing Library (frontend)
 - **Code Quality**: Ruff, Ty, ESLint, Pre-commit hooks
 - **Containerization**: Docker, Docker Compose
-- **CI/CD**: GitHub Actions
+- **CI/CD**: GitHub Actions (`.github/workflows/ci.yml`: backend pytest + ruff, frontend lint/test/build, Docker builds)
 
 ## Documentation
 

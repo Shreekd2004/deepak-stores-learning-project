@@ -2,12 +2,13 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 import Navbar from '../components/Navbar'
+import { getDashboardStats } from '../api/admin'
 import {
   getAllOrdersForStaff,
   updateOrderStatus,
 } from '../api/orders'
 import { useAuth } from '../context/AuthContext'
-import type { Order } from '../api/types'
+import type { DashboardStats, Order } from '../api/types'
 
 const ORDER_STATUSES = [
   'pending_confirmation',
@@ -33,6 +34,10 @@ function DashboardPage() {
   const [orders, setOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+
+  const [stats, setStats] = useState<DashboardStats | null>(null)
+  const [statsLoading, setStatsLoading] = useState(true)
+  const [statsError, setStatsError] = useState('')
   const [updatingOrderId, setUpdatingOrderId] = useState<
     number | null
   >(null)
@@ -66,8 +71,37 @@ function DashboardPage() {
       }
     }
 
+    async function loadStats() {
+      if (!token || !user) {
+        setStatsLoading(false)
+        return
+      }
+
+      if (user.role !== 'admin' && user.role !== 'staff') {
+        setStatsLoading(false)
+        return
+      }
+
+      try {
+        setStatsError('')
+
+        const data = await getDashboardStats(token)
+
+        setStats(data)
+      } catch (err) {
+        setStatsError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to load dashboard stats',
+        )
+      } finally {
+        setStatsLoading(false)
+      }
+    }
+
     if (!authLoading) {
       loadOrders()
+      loadStats()
     }
   }, [token, user, authLoading])
 
@@ -207,6 +241,52 @@ function DashboardPage() {
             </Link>
           </div>
         </div>
+
+        <section className="mt-8">
+          {statsLoading ? (
+            <p className="text-gray-500">
+              Loading stats...
+            </p>
+          ) : statsError ? (
+            <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
+              {statsError}
+            </div>
+          ) : stats ? (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                {
+                  title: 'Pending Orders',
+                  value: stats.pending_orders,
+                },
+                {
+                  title: 'Pending Service Requests',
+                  value: stats.pending_service_requests,
+                },
+                {
+                  title: 'New Enquiries',
+                  value: stats.new_enquiries,
+                },
+                {
+                  title: 'Low Stock Products',
+                  value: stats.low_stock_products,
+                },
+              ].map((card) => (
+                <div
+                  key={card.title}
+                  className="rounded-xl border bg-white p-6 shadow-sm"
+                >
+                  <p className="text-sm font-medium text-gray-500">
+                    {card.title}
+                  </p>
+
+                  <p className="mt-2 text-3xl font-bold">
+                    {card.value}
+                  </p>
+                </div>
+              ))}
+            </div>
+          ) : null}
+        </section>
 
         {error && (
           <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">

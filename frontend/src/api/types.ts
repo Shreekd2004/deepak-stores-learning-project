@@ -48,6 +48,14 @@ export interface Product {
   images: ProductImage[]
 }
 
+export interface DashboardStats {
+  pending_orders: number
+  pending_service_requests: number
+  new_enquiries: number
+  low_stock_products: number
+  low_stock_threshold: number
+}
+
 export interface ProductListResponse {
   items: Product[]
   page: number
@@ -125,6 +133,7 @@ export type ServiceDetails =
 
 export interface ServiceRequestCreate {
   service_id: number
+  website?: string
   customer_name: string
   phone: string
   email?: string
@@ -175,6 +184,7 @@ export type EnquiryStatus =
 
 export interface EnquiryCreate {
   service_type: EnquiryServiceType
+  website?: string
   name: string
   phone: string
   message: string

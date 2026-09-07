@@ -34,7 +34,7 @@ def create_category_endpoint(
     current_user: User = Depends(require_admin),
 ):
     try:
-        return create_category(db, category_data)
+        return create_category(db, category_data, actor_id=current_user.id)
 
     except ValueError as error:
         raise HTTPException(
@@ -88,6 +88,7 @@ def update_category_endpoint(
             db=db,
             category_id=category_id,
             category_data=category_data,
+            actor_id=current_user.id,
         )
 
     except ValueError as error:
@@ -117,6 +118,7 @@ def delete_category_endpoint(
     category = delete_category(
         db=db,
         category_id=category_id,
+        actor_id=current_user.id,
     )
 
     if category is None:
