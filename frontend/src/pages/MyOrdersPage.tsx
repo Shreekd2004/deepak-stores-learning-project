@@ -1,24 +1,31 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
-import Navbar from '../components/Navbar'
 import { getOrders } from '../api/orders'
-import { useAuth } from '../context/AuthContext'
 import type { Order } from '../api/types'
+import {
+  EmptyState,
+  PageTitle,
+  RoleNotice,
+  StatusPill,
+} from '../components/store-ui'
+import {
+  formatRupees,
+  formatStatusLabel,
+  statusTone,
+} from '../lib/format'
+import { Button } from '../components/ui/button'
+import { useAuth } from '../context/AuthContext'
 
-function formatStatus(status: string) {
-  return status
-    .split('_')
-    .map(
-      (word) =>
-        word.charAt(0).toUpperCase() + word.slice(1),
-    )
-    .join(' ')
+function displayDate(value?: string): string {
+  if (!value) return '—'
+  return new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(
+    new Date(value),
+  )
 }
 
 function MyOrdersPage() {
   const { user, token, loading: authLoading } = useAuth()
-
   const [orders, setOrders] = useState<Order[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -32,194 +39,101 @@ function MyOrdersPage() {
 
       try {
         setError('')
-
         const data = await getOrders(token)
-
         setOrders(data)
       } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to load orders',
-        )
+        setError(err instanceof Error ? err.message : 'Unable to load orders')
       } finally {
         setLoading(false)
       }
     }
 
     if (!authLoading) {
-      loadOrders()
+      void loadOrders()
     }
   }, [token, user, authLoading])
 
   if (authLoading || loading) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <Navbar />
-
-        <main className="mx-auto max-w-7xl px-6 py-12">
-          <p className="text-gray-500">
-            Loading orders...
-          </p>
-        </main>
-      </div>
-    )
-  }
-
-  if (!user || !token) {
-    return (
-      <div className="min-h-screen bg-gray-50">
-        <Navbar />
-
-        <main className="mx-auto max-w-2xl px-6 py-16">
-          <div className="rounded-xl border bg-white p-10 text-center shadow-sm">
-            <h1 className="text-2xl font-bold">
-              Login required
-            </h1>
-
-            <p className="mt-2 text-gray-500">
-              Please log in to view your orders.
-            </p>
-
-            <Link
-              to="/login"
-              className="mt-6 inline-block rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white"
-            >
-              Log In
-            </Link>
-          </div>
-        </main>
+      <div className="shop-page">
+        <div className="shop-loading">Loading your orders…</div>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900">
-      <Navbar />
+    <div className="shop-page">
+      <RoleNotice>
+        <PageTitle
+          eyebrow="Your account"
+          title="My orders"
+          description="Pickup order status and item totals."
+          action={
+            <Button asChild variant="outline">
+              <Link to="/catalogue">Shop products</Link>
+            </Button>
+          }
+        />
 
-      <main className="mx-auto max-w-7xl px-6 py-10">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
-            <h1 className="text-3xl font-bold">
-              My Orders
-            </h1>
-
-            <p className="mt-2 text-gray-500">
-              View your order history and status.
-            </p>
-          </div>
-
-          <Link
-            to="/catalogue"
-            className="font-medium text-blue-600 hover:text-blue-700"
-          >
-            Continue Shopping
-          </Link>
-        </div>
-
-        {error && (
-          <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
+        {error ? (
+          <div className="shop-form-error mb-4" role="alert">
             {error}
           </div>
-        )}
+        ) : null}
 
         {orders.length === 0 ? (
-          <div className="mt-10 rounded-xl border bg-white p-12 text-center shadow-sm">
-            <h2 className="text-xl font-semibold">
-              No orders yet
-            </h2>
-
-            <p className="mt-2 text-gray-500">
-              Your order history will appear here.
-            </p>
-
-            <Link
-              to="/catalogue"
-              className="mt-6 inline-block rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white"
-            >
-              Browse Products
-            </Link>
-          </div>
+          <EmptyState
+            title="No orders yet"
+            description="Your pickup orders will appear here after checkout."
+            action={{ label: 'Browse products', to: '/catalogue' }}
+          />
         ) : (
-          <div className="mt-10 overflow-hidden rounded-xl border bg-white shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[800px] text-left">
-                <thead className="border-b bg-gray-50">
-                  <tr>
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Order
-                    </th>
-
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Date
-                    </th>
-
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Items
-                    </th>
-
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Total
-                    </th>
-
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Status
-                    </th>
-
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Action
-                    </th>
+          <div className="shop-table-wrap">
+            <table className="shop-table">
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Date</th>
+                  <th>Items</th>
+                  <th>Total</th>
+                  <th>Status</th>
+                  <th>Details</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.map((order) => (
+                  <tr key={order.id}>
+                    <td>
+                      <strong>#{order.id}</strong>
+                    </td>
+                    <td>{displayDate(order.created_at)}</td>
+                    <td>
+                      {order.items.reduce(
+                        (count, item) => count + item.quantity,
+                        0,
+                      )}
+                    </td>
+                    <td>{formatRupees(order.total_amount)}</td>
+                    <td>
+                      <StatusPill tone={statusTone(order.status)}>
+                        {formatStatusLabel(order.status)}
+                      </StatusPill>
+                    </td>
+                    <td>
+                      <Link
+                        className="shop-text-link"
+                        to={`/order-success/${order.id}`}
+                      >
+                        View
+                      </Link>
+                    </td>
                   </tr>
-                </thead>
-
-                <tbody className="divide-y">
-                  {orders.map((order) => (
-                    <tr key={order.id}>
-                      <td className="px-6 py-5 font-semibold">
-                        #{order.id}
-                      </td>
-
-                      <td className="px-6 py-5 text-gray-600">
-                        {new Date(order.created_at).toLocaleDateString()}
-                      </td>
-
-                      <td className="px-6 py-5">
-                        {order.items.reduce(
-                          (total, item) =>
-                            total + item.quantity,
-                          0,
-                        )}
-                      </td>
-
-                      <td className="px-6 py-5 font-medium">
-                        ₹
-                        {(
-                          order.total_amount / 100
-                        ).toFixed(2)}
-                      </td>
-
-                      <td className="px-6 py-5">
-                        <span className="rounded-full bg-gray-100 px-3 py-1 text-sm">
-                          {formatStatus(order.status)}
-                        </span>
-                      </td>
-
-                      <td className="px-6 py-5">
-                        <Link
-                          to={`/order-success/${order.id}`}
-                          className="font-medium text-blue-600 hover:text-blue-700"
-                        >
-                          View Details
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
-      </main>
+      </RoleNotice>
     </div>
   )
 }

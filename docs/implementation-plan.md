@@ -84,6 +84,8 @@ Add permission tests for every staff route. Verify that hiding an admin control 
 
 ## Phase 6: Production Readiness
 
+**Status (2026-10-04): repository-side work complete; live deployment and manual acceptance pending.**
+
 1. Choose hosting for the frontend, API and workers, PostgreSQL, RabbitMQ, Redis, and object storage.
 2. Set production variables, domains, HTTPS, CORS, backups, and monitoring.
 3. Configure error tracking and uptime checks.

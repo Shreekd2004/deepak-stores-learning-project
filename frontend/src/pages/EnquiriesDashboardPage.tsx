@@ -1,10 +1,14 @@
+import { Save } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { toast } from 'sonner'
 
-import Navbar from '../components/Navbar'
 import { getAllEnquiries, updateEnquiry } from '../api/enquiries'
-import { useAuth } from '../context/AuthContext'
 import type { Enquiry, EnquiryStatus } from '../api/types'
+import { StaffNavigation } from '../components/AdminNav'
+import { EmptyState, PageTitle } from '../components/store-ui'
+import { formatStatusLabel } from '../lib/format'
+import { Button } from '../components/ui/button'
+import { useAuth } from '../context/AuthContext'
 
 const ENQUIRY_STATUSES: EnquiryStatus[] = [
   'new',
@@ -13,27 +17,14 @@ const ENQUIRY_STATUSES: EnquiryStatus[] = [
   'closed',
 ]
 
-function formatLabel(value: string) {
-  return value
-    .split('_')
-    .map(
-      (word) => word.charAt(0).toUpperCase() + word.slice(1),
-    )
-    .join(' ')
-}
-
 function EnquiriesDashboardPage() {
   const { token, loading: authLoading } = useAuth()
 
   const [enquiries, setEnquiries] = useState<Enquiry[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [updatingId, setUpdatingId] = useState<number | null>(
-    null,
-  )
-  const [notesDrafts, setNotesDrafts] = useState<
-    Record<number, string>
-  >({})
+  const [savingId, setSavingId] = useState<number | null>(null)
+  const [notes, setNotes] = useState<Record<number, string>>({})
 
   useEffect(() => {
     async function loadEnquiries() {
@@ -44,23 +35,16 @@ function EnquiriesDashboardPage() {
 
       try {
         setError('')
-
         const data = await getAllEnquiries(token)
-
         setEnquiries(data)
-        setNotesDrafts(
+        setNotes(
           Object.fromEntries(
-            data.map((enquiry) => [
-              enquiry.id,
-              enquiry.internal_notes ?? '',
-            ]),
+            data.map((enquiry) => [enquiry.id, enquiry.internal_notes ?? '']),
           ),
         )
       } catch (err) {
         setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to load enquiries',
+          err instanceof Error ? err.message : 'Unable to load enquiries',
         )
       } finally {
         setLoading(false)
@@ -68,213 +52,141 @@ function EnquiriesDashboardPage() {
     }
 
     if (!authLoading) {
-      loadEnquiries()
+      void loadEnquiries()
     }
   }, [token, authLoading])
 
-  async function handleUpdate(
-    enquiryId: number,
+  async function save(
+    id: number,
     changes: { status?: string; internal_notes?: string | null },
   ) {
-    if (!token) {
-      return
-    }
+    if (!token) return
+    setSavingId(id)
+    setError('')
 
     try {
-      setUpdatingId(enquiryId)
-      setError('')
-
-      const updated = await updateEnquiry(
-        enquiryId,
-        changes,
-        token,
-      )
-
+      const updated = await updateEnquiry(id, changes, token)
       setEnquiries((current) =>
-        current.map((enquiry) =>
-          enquiry.id === updated.id ? updated : enquiry,
-        ),
+        current.map((item) => (item.id === updated.id ? updated : item)),
       )
+      toast.success(`Enquiry #${id} saved`)
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to update enquiry',
+        err instanceof Error ? err.message : 'Unable to update the enquiry.',
       )
     } finally {
-      setUpdatingId(null)
+      setSavingId(null)
     }
   }
 
   if (authLoading || loading) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <Navbar />
-
-        <main className="mx-auto max-w-7xl px-6 py-12">
-          <p className="text-gray-500">Loading enquiries...</p>
-        </main>
+      <div className="shop-page">
+        <div className="shop-loading">Loading enquiries…</div>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900">
-      <Navbar />
+    <div className="shop-page">
+      <PageTitle
+        eyebrow="Staff workspace"
+        title="Enquiries"
+        description="Keep contact details and internal follow-up notes together."
+      />
 
-      <main className="mx-auto max-w-7xl px-6 py-10">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
-            <h1 className="text-3xl font-bold">
-              Enquiries Dashboard
-            </h1>
+      <StaffNavigation />
 
-            <p className="mt-2 text-gray-500">
-              View and manage customer enquiries for recharge,
-              bank, and insurance services.
-            </p>
-          </div>
-
-          <Link
-            to="/dashboard"
-            className="font-medium text-blue-600 hover:text-blue-700"
-          >
-            Order Dashboard
-          </Link>
+      {error ? (
+        <div className="shop-form-error mb-4" role="alert">
+          {error}
         </div>
+      ) : null}
 
-        {error && (
-          <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
-            {error}
-          </div>
-        )}
-
-        {enquiries.length === 0 ? (
-          <div className="mt-10 rounded-xl border bg-white p-12 text-center shadow-sm">
-            <h2 className="text-xl font-semibold">
-              No enquiries yet
-            </h2>
-
-            <p className="mt-2 text-gray-500">
-              Customer enquiries will appear here.
-            </p>
-          </div>
-        ) : (
-          <div className="mt-10 overflow-hidden rounded-xl border bg-white shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[900px] text-left">
-                <thead className="border-b bg-gray-50">
-                  <tr>
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Enquiry
-                    </th>
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Customer
-                    </th>
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Message
-                    </th>
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Status
-                    </th>
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Internal Notes
-                    </th>
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y">
-                  {enquiries.map((enquiry) => (
-                    <tr key={enquiry.id}>
-                      <td className="px-6 py-5">
-                        <div className="font-semibold">
-                          #{enquiry.id}
-                        </div>
-                        <div className="text-sm text-gray-500">
-                          {formatLabel(enquiry.service_type)}
-                        </div>
-                      </td>
-
-                      <td className="px-6 py-5">
-                        <div>{enquiry.name}</div>
-                        <div className="text-sm text-gray-500">
-                          {enquiry.phone}
-                        </div>
-                        <div className="text-sm text-gray-500">
-                          Prefers:{' '}
-                          {enquiry.preferred_contact_time}
-                        </div>
-                      </td>
-
-                      <td className="max-w-xs px-6 py-5 text-sm">
-                        {enquiry.message}
-                      </td>
-
-                      <td className="px-6 py-5">
-                        <select
-                          value={enquiry.status}
-                          disabled={updatingId === enquiry.id}
-                          onChange={(event) =>
-                            handleUpdate(enquiry.id, {
-                              status: event.target.value,
-                            })
-                          }
-                          className="rounded-lg border px-3 py-2 text-sm"
-                        >
-                          {ENQUIRY_STATUSES.map((status) => (
-                            <option
-                              key={status}
-                              value={status}
-                            >
-                              {formatLabel(status)}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-
-                      <td className="px-6 py-5">
-                        <div className="flex flex-col gap-2">
-                          <textarea
-                            rows={2}
-                            value={
-                              notesDrafts[enquiry.id] ?? ''
-                            }
-                            onChange={(event) =>
-                              setNotesDrafts((drafts) => ({
-                                ...drafts,
-                                [enquiry.id]:
-                                  event.target.value,
-                              }))
-                            }
-                            className="w-56 rounded-lg border px-3 py-2 text-sm"
-                          />
-
-                          <button
-                            type="button"
-                            disabled={
-                              updatingId === enquiry.id
-                            }
-                            onClick={() =>
-                              handleUpdate(enquiry.id, {
-                                internal_notes:
-                                  notesDrafts[enquiry.id] ??
-                                  '',
-                              })
-                            }
-                            className="self-start rounded-lg bg-gray-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-gray-800 disabled:opacity-60"
-                          >
-                            Save Notes
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-      </main>
+      {enquiries.length === 0 ? (
+        <EmptyState
+          title="No enquiries yet"
+          description="Enquiries from customers will appear here."
+        />
+      ) : (
+        <div className="shop-table-wrap">
+          <table className="shop-table">
+            <thead>
+              <tr>
+                <th>Type</th>
+                <th>Customer</th>
+                <th>Message</th>
+                <th>Status</th>
+                <th>Internal notes</th>
+                <th>Save</th>
+              </tr>
+            </thead>
+            <tbody>
+              {enquiries.map((enquiry) => (
+                <tr key={enquiry.id}>
+                  <td>{formatStatusLabel(enquiry.service_type)}</td>
+                  <td>
+                    {enquiry.name}
+                    <div className="shop-tiny-note">{enquiry.phone}</div>
+                    <div className="shop-tiny-note">
+                      Prefers: {enquiry.preferred_contact_time}
+                    </div>
+                  </td>
+                  <td>{enquiry.message}</td>
+                  <td>
+                    <select
+                      className="shop-select"
+                      aria-label={`Status for enquiry ${enquiry.id}`}
+                      value={enquiry.status}
+                      disabled={savingId === enquiry.id}
+                      onChange={(event) =>
+                        void save(enquiry.id, {
+                          status: event.target.value,
+                          internal_notes: notes[enquiry.id] ?? '',
+                        })
+                      }
+                    >
+                      {ENQUIRY_STATUSES.map((status) => (
+                        <option key={status} value={status}>
+                          {formatStatusLabel(status)}
+                        </option>
+                      ))}
+                    </select>
+                  </td>
+                  <td>
+                    <textarea
+                      className="shop-textarea"
+                      rows={2}
+                      value={notes[enquiry.id] ?? enquiry.internal_notes ?? ''}
+                      onChange={(event) =>
+                        setNotes((current) => ({
+                          ...current,
+                          [enquiry.id]: event.target.value,
+                        }))
+                      }
+                    />
+                  </td>
+                  <td>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={savingId === enquiry.id}
+                      onClick={() =>
+                        void save(enquiry.id, {
+                          status: enquiry.status,
+                          internal_notes: notes[enquiry.id] ?? '',
+                        })
+                      }
+                    >
+                      <Save aria-hidden="true" /> Save
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   )
 }

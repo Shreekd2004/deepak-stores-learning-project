@@ -1,312 +1,255 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { Check, ShieldAlert } from 'lucide-react'
+import {
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 
-import Navbar from '../components/Navbar'
 import { createEnquiry } from '../api/enquiries'
-import { useAuth } from '../context/AuthContext'
 import type { EnquiryServiceType } from '../api/types'
+import { PageTitle, Surface } from '../components/store-ui'
+import { Button } from '../components/ui/button'
+import { useAuth } from '../context/AuthContext'
 
-const SERVICE_OPTIONS: {
+const enquiryKinds: readonly {
   value: EnquiryServiceType
   label: string
-  disclaimer: string | null
+  disclaimer: string
 }[] = [
   {
     value: 'mobile_recharge',
     label: 'Mobile Recharge',
-    disclaimer: null,
+    disclaimer:
+      'Please do not share passwords, OTPs, or recharge credentials.',
   },
   {
     value: 'bank_account_assistance',
     label: 'Bank Account Opening Assistance',
     disclaimer:
-      'Deepak Stores only provides assistance. We do not open bank accounts ourselves. ' +
-      'Applications are completed through the relevant authorised bank or in person at a branch. ' +
-      'Please do not share account numbers, PINs, passwords, or OTPs in this form.',
+      'Deepak Stores only provides assistance. Applications are completed through the authorised bank or in person. Do not share account numbers, PINs, passwords, or OTPs.',
   },
   {
     value: 'life_insurance_assistance',
     label: 'Life Insurance Policy Assistance',
     disclaimer:
-      'Deepak Stores only provides assistance. We do not issue insurance policies ourselves. ' +
-      'Applications are completed through the relevant authorised insurer or in person. ' +
-      'Please do not share policy numbers, banking details, or identity documents in this form.',
+      'Deepak Stores only provides assistance. Applications are completed through the authorised insurer or in person. Do not share policy numbers, banking details, or identity documents.',
   },
 ]
+
+function Field({
+  label,
+  required,
+  children,
+}: {
+  label: string
+  required?: boolean
+  children: ReactNode
+}) {
+  return (
+    <label className="shop-field">
+      <span>
+        {label}
+        {required ? ' *' : ''}
+      </span>
+      {children}
+    </label>
+  )
+}
 
 function EnquiryPage() {
   const { user, token } = useAuth()
   const [searchParams] = useSearchParams()
 
-  const initialType = useMemo(() => {
-    const param = searchParams.get('type') as EnquiryServiceType | null
+  const initialType = searchParams.get('service') as EnquiryServiceType | null
+  const validInitialType = enquiryKinds.some(
+    (option) => option.value === initialType,
+  )
+    ? (initialType as EnquiryServiceType)
+    : 'mobile_recharge'
 
-    if (
-      param &&
-      SERVICE_OPTIONS.some((option) => option.value === param)
-    ) {
-      return param
-    }
-
-    return 'mobile_recharge'
-  }, [searchParams])
-
-  const [serviceType, setServiceType] =
-    useState<EnquiryServiceType>(initialType)
-  const [name, setName] = useState(user?.full_name ?? '')
+  const [kind, setKind] = useState<EnquiryServiceType>(validInitialType)
+  const [nameInput, setNameInput] = useState<string | null>(null)
+  const name = nameInput ?? user?.full_name ?? ''
   const [phone, setPhone] = useState('')
   const [message, setMessage] = useState('')
-  const [preferredContactTime, setPreferredContactTime] = useState('')
+  const [preferredTime, setPreferredTime] = useState('')
   const [consent, setConsent] = useState(false)
   const [website, setWebsite] = useState('')
-
-  const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
   const [submitted, setSubmitted] = useState(false)
 
-  const activeOption = SERVICE_OPTIONS.find(
-    (option) => option.value === serviceType,
-  )
+  const currentKind = enquiryKinds.find((option) => option.value === kind)
 
-  async function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-
     setError('')
 
     if (!consent) {
-      setError(
-        'Please give consent so that our staff can contact you.',
-      )
+      setError('Please agree to be contacted about this enquiry.')
       return
     }
 
+    setSaving(true)
     try {
-      setSubmitting(true)
-
       await createEnquiry(
         {
-          service_type: serviceType,
-          website: website || undefined,
+          service_type: kind,
+          ...(website ? { website } : {}),
           name: name.trim(),
           phone: phone.trim(),
           message: message.trim(),
-          preferred_contact_time: preferredContactTime.trim(),
+          preferred_contact_time: preferredTime.trim(),
           consent,
         },
         token ?? undefined,
       )
-
       setSubmitted(true)
-    } catch (err) {
+    } catch (submitError) {
       setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to submit enquiry',
+        submitError instanceof Error
+          ? submitError.message
+          : 'Unable to send your enquiry.',
       )
     } finally {
-      setSubmitting(false)
+      setSaving(false)
     }
   }
 
   if (submitted) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <Navbar />
-
-        <main className="mx-auto max-w-2xl px-6 py-16">
-          <div className="rounded-xl border bg-white p-10 text-center shadow-sm">
-            <h1 className="text-2xl font-bold">
-              Enquiry submitted
-            </h1>
-
-            <p className="mt-2 text-gray-500">
-              Thank you, {name}. Our staff will contact you at{' '}
-              {phone}
-              {preferredContactTime
-                ? ` (${preferredContactTime})`
-                : ''}
-              .
-            </p>
-
-            <Link
-              to="/"
-              className="mt-6 inline-block rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white hover:bg-blue-700"
-            >
-              Back to Home
-            </Link>
+      <div className="shop-page shop-page-narrow">
+        <Surface>
+          <div className="shop-confirmation-mark">
+            <Check aria-hidden="true" />
           </div>
-        </main>
+          <h1 className="shop-section">Enquiry submitted</h1>
+          <p className="mt-2 text-muted-foreground">
+            Thank you, {name}. Shop staff will contact you at {phone}
+            {preferredTime ? ` during ${preferredTime}` : ''}.
+          </p>
+          <Button asChild className="shop-section">
+            <Link to="/">Back to the shop</Link>
+          </Button>
+        </Surface>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900">
-      <Navbar />
+    <div className="shop-page shop-page-narrow">
+      <PageTitle
+        eyebrow="Contact the shop"
+        title="Send an enquiry"
+        description="Leave a callback number and a short message. Staff will follow up during your preferred time."
+      />
 
-      <main className="mx-auto max-w-2xl px-6 py-10">
-        <h1 className="text-3xl font-bold">Contact Our Staff</h1>
+      <Surface>
+        <form className="shop-form-stack" onSubmit={handleSubmit}>
+          <label className="shop-honeypot" aria-hidden="true">
+            Website
+            <input
+              name="website"
+              tabIndex={-1}
+              autoComplete="off"
+              value={website}
+              onChange={(event) => setWebsite(event.target.value)}
+            />
+          </label>
 
-        <p className="mt-2 text-gray-500">
-          Send an enquiry for mobile recharge, bank account
-          assistance, or life insurance assistance. Our staff will
-          call you back.
-        </p>
-
-        {error && (
-          <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
-            {error}
-          </div>
-        )}
-
-        <form
-          onSubmit={handleSubmit}
-          className="mt-8 space-y-5 rounded-xl border bg-white p-8 shadow-sm"
-        >
-          <div>
-            <label
-              htmlFor="service-type"
-              className="block text-sm font-medium"
-            >
-              Service
-            </label>
-
+          <Field label="Service" required>
             <select
-              id="service-type"
-              value={serviceType}
+              className="shop-select"
+              value={kind}
               onChange={(event) =>
-                setServiceType(
-                  event.target.value as EnquiryServiceType,
-                )
+                setKind(event.target.value as EnquiryServiceType)
               }
-              className="mt-1 w-full rounded-lg border px-4 py-3"
             >
-              {SERVICE_OPTIONS.map((option) => (
-                <option
-                  key={option.value}
-                  value={option.value}
-                >
+              {enquiryKinds.map((option) => (
+                <option key={option.value} value={option.value}>
                   {option.label}
                 </option>
               ))}
             </select>
-          </div>
+          </Field>
 
-          {activeOption?.disclaimer && (
-            <div className="rounded-lg border border-yellow-200 bg-yellow-50 p-4 text-sm text-yellow-900">
-              {activeOption.disclaimer}
+          {currentKind ? (
+            <div className="shop-disclaimer">
+              <ShieldAlert size={18} className="shrink-0" aria-hidden="true" />
+              <span>{currentKind.disclaimer}</span>
             </div>
-          )}
+          ) : null}
 
-          <div>
-            <label
-              htmlFor="enquiry-name"
-              className="block text-sm font-medium"
-            >
-              Your Name
-            </label>
-
-            <input
-              id="enquiry-name"
-              type="text"
-              required
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              className="mt-1 w-full rounded-lg border px-4 py-3"
-            />
+          <div className="shop-form-grid">
+            <Field label="Name" required>
+              <input
+                className="shop-input"
+                autoComplete="name"
+                value={name}
+                maxLength={150}
+                onChange={(event) => setNameInput(event.target.value)}
+                required
+              />
+            </Field>
+            <Field label="Phone number" required>
+              <input
+                className="shop-input"
+                type="tel"
+                autoComplete="tel"
+                value={phone}
+                maxLength={30}
+                onChange={(event) => setPhone(event.target.value)}
+                required
+              />
+            </Field>
           </div>
 
-          <div>
-            <label
-              htmlFor="enquiry-phone"
-              className="block text-sm font-medium"
-            >
-              Phone Number
-            </label>
-
+          <Field label="Preferred contact time" required>
             <input
-              id="enquiry-phone"
-              type="tel"
+              className="shop-input"
+              value={preferredTime}
+              onChange={(event) => setPreferredTime(event.target.value)}
+              placeholder="For example, weekday evenings"
+              maxLength={100}
               required
-              value={phone}
-              onChange={(event) => setPhone(event.target.value)}
-              className="mt-1 w-full rounded-lg border px-4 py-3"
             />
-          </div>
+          </Field>
 
-          <div>
-            <label
-              htmlFor="enquiry-time"
-              className="block text-sm font-medium"
-            >
-              Preferred Contact Time
-            </label>
-
-            <input
-              id="enquiry-time"
-              type="text"
-              required
-              placeholder="e.g. Weekday evenings after 6 PM"
-              value={preferredContactTime}
-              onChange={(event) =>
-                setPreferredContactTime(event.target.value)
-              }
-              className="mt-1 w-full rounded-lg border px-4 py-3"
-            />
-          </div>
-
-          <div>
-            <label
-              htmlFor="enquiry-message"
-              className="block text-sm font-medium"
-            >
-              Message
-            </label>
-
+          <Field label="Message" required>
             <textarea
-              id="enquiry-message"
-              required
+              className="shop-textarea"
               rows={4}
+              maxLength={2000}
               value={message}
               onChange={(event) => setMessage(event.target.value)}
-              className="mt-1 w-full rounded-lg border px-4 py-3"
+              required
             />
-          </div>
+          </Field>
 
-          <input
-            type="text"
-            name="website"
-            autoComplete="off"
-            tabIndex={-1}
-            aria-hidden="true"
-            style={{ position: 'absolute', left: '-9999px' }}
-            value={website}
-            onChange={(event) => setWebsite(event.target.value)}
-          />
-
-          <label className="flex items-start gap-3 text-sm">
+          <label className="shop-inline-meta">
             <input
               type="checkbox"
               checked={consent}
               onChange={(event) => setConsent(event.target.checked)}
-              className="mt-1"
             />
-
             <span>
-              I consent to Deepak Stores staff contacting me about
-              this enquiry using the details above.
+              I agree that Deepak Stores staff may contact me about this
+              enquiry.
             </span>
           </label>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="w-full rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
-          >
-            {submitting ? 'Submitting...' : 'Submit Enquiry'}
-          </button>
+          {error ? (
+            <div className="shop-form-error" role="alert">
+              {error}
+            </div>
+          ) : null}
+
+          <Button type="submit" disabled={saving}>
+            {saving ? 'Sending…' : 'Submit Enquiry'}
+          </Button>
         </form>
-      </main>
+      </Surface>
     </div>
   )
 }

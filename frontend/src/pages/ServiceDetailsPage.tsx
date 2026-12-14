@@ -1,29 +1,15 @@
 import { useEffect, useState } from 'react'
-import {
-  Link,
-  useNavigate,
-  useParams,
-} from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 
-import Navbar from '../components/Navbar'
 import { getService } from '../api/services'
 import type { Service } from '../api/types'
-
-function formatPrice(price: number | null) {
-  if (price === null) {
-    return 'Price on request'
-  }
-
-  return `₹${(price / 100).toFixed(2)}`
-}
+import { EmptyState, PageTitle, Surface } from '../components/store-ui'
+import { formatRupees } from '../lib/format'
+import { Button } from '../components/ui/button'
 
 function ServiceDetailsPage() {
-  const { slug } = useParams()
-  const navigate = useNavigate()
-
-  const [service, setService] = useState<Service | null>(
-    null,
-  )
+  const { slug } = useParams<{ slug: string }>()
+  const [service, setService] = useState<Service | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -37,134 +23,91 @@ function ServiceDetailsPage() {
 
       try {
         setError('')
-
         const data = await getService(slug)
-
         setService(data)
       } catch (err) {
         setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to load service',
+          err instanceof Error ? err.message : 'Unable to load service',
         )
       } finally {
         setLoading(false)
       }
     }
 
-    loadService()
+    void loadService()
   }, [slug])
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <Navbar />
-
-        <main className="mx-auto max-w-4xl px-6 py-12">
-          <p className="text-gray-500">
-            Loading service...
-          </p>
-        </main>
+      <div className="shop-page shop-page-narrow">
+        <div className="shop-loading">Loading service…</div>
       </div>
     )
   }
 
   if (error || !service) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <Navbar />
-
-        <main className="mx-auto max-w-2xl px-6 py-16">
-          <div className="rounded-xl border bg-white p-10 text-center shadow-sm">
-            <h1 className="text-2xl font-bold">
-              Service not found
-            </h1>
-
-            <p className="mt-2 text-gray-500">
-              {error || 'This service is not available.'}
-            </p>
-
-            <button
-              type="button"
-              onClick={() => navigate('/services')}
-              className="mt-6 rounded-lg bg-gray-900 px-6 py-3 font-semibold text-white"
-            >
-              Back to Services
-            </button>
-          </div>
-        </main>
+      <div className="shop-page">
+        <EmptyState
+          title="Service not found"
+          description={error || 'This service is not currently listed.'}
+          action={{ label: 'Browse services', to: '/services' }}
+        />
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900">
-      <Navbar />
+    <div className="shop-page shop-page-narrow">
+      <Link className="shop-text-link" to="/services">
+        ← All services
+      </Link>
 
-      <main className="mx-auto max-w-4xl px-6 py-12">
-        <Link
-          to="/services"
-          className="font-medium text-blue-600 hover:text-blue-700"
-        >
-          ← Back to Services
-        </Link>
+      <section className="shop-section">
+        <PageTitle
+          eyebrow="Shop service"
+          title={service.name}
+          description={
+            service.description || 'Staff can help you with this service.'
+          }
+        />
 
-        <div className="mt-8 rounded-xl border bg-white p-8 shadow-sm">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <h1 className="text-3xl font-bold">
-                {service.name}
-              </h1>
-
-              <p className="mt-2 text-sm text-gray-500">
-                {service.flow_type}
-              </p>
-            </div>
-
-            <p className="text-lg font-bold">
-              From {formatPrice(service.starting_price)}
-            </p>
+        <Surface>
+          <div className="shop-inline-meta">
+            <span>
+              {service.starting_price === null
+                ? 'Price confirmed after review'
+                : `Starting at ${formatRupees(service.starting_price)}`}
+            </span>
+            <span>Staff-reviewed</span>
           </div>
 
-          <div className="mt-8">
-            <h2 className="text-xl font-bold">
-              About this service
-            </h2>
-
-            <p className="mt-3 whitespace-pre-line text-gray-600">
-              {service.description ||
-                'Contact us for more information.'}
-            </p>
-          </div>
-
-          {service.instructions && (
-            <div className="mt-8 rounded-lg bg-gray-50 p-6">
-              <h2 className="text-xl font-bold">
-                What you need to provide
-              </h2>
-
-              <p className="mt-3 whitespace-pre-line text-gray-600">
+          {service.instructions ? (
+            <div className="shop-panel-soft shop-section">
+              <h2>What to provide</h2>
+              <p className="mt-2 whitespace-pre-line text-sm text-muted-foreground">
                 {service.instructions}
               </p>
             </div>
-          )}
+          ) : null}
 
-          <div className="mt-8">
-            <Link
-              to={
-                service.flow_type === 'enquiry'
-                  ? '/enquiries'
-                  : `/services/${service.slug}/request`
-              }
-              className="inline-block rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white hover:bg-blue-700"
-            >
-              {service.flow_type === 'enquiry'
-                ? 'Submit Enquiry'
-                : 'Request This Service'}
-            </Link>
+          <div className="shop-form-actions shop-section">
+            <Button asChild>
+              <Link
+                to={
+                  service.flow_type === 'enquiry'
+                    ? '/enquiries'
+                    : `/services/${service.slug}/request`
+                }
+              >
+                {service.flow_type === 'enquiry'
+                  ? 'Submit enquiry'
+                  : 'Request this service'}
+              </Link>
+            </Button>
           </div>
-        </div>
-      </main>
+        </Surface>
+      </section>
     </div>
   )
 }

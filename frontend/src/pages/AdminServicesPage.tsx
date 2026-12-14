@@ -1,14 +1,32 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type FormEvent,
+} from 'react'
+import { toast } from 'sonner'
 
-import Navbar from '../components/Navbar'
 import {
   createService,
   deleteService,
   getAllServices,
   updateService,
 } from '../api/services'
-import { useAuth } from '../context/AuthContext'
 import type { Service } from '../api/types'
+import { AdminNavigation } from '../components/AdminNav'
+import {
+  EmptyState,
+  PageTitle,
+  StatusPill,
+  Surface,
+} from '../components/store-ui'
+import {
+  formatRupees,
+  formatStatusLabel,
+  paiseFromRupees,
+} from '../lib/format'
+import { Button } from '../components/ui/button'
+import { useAuth } from '../context/AuthContext'
 
 const FLOW_TYPES = [
   'printing',
@@ -32,7 +50,7 @@ interface FormState {
 const EMPTY_FORM: FormState = {
   name: '',
   slug: '',
-  flow_type: '',
+  flow_type: 'printing',
   description: '',
   instructions: '',
   starting_price: '',
@@ -45,7 +63,6 @@ function AdminServicesPage() {
   const [services, setServices] = useState<Service[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-
   const [editingId, setEditingId] = useState<number | null>(null)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
@@ -55,33 +72,22 @@ function AdminServicesPage() {
       setLoading(false)
       return
     }
-
     try {
       setServices(await getAllServices(token))
       setError('')
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to load services',
-      )
+      setError(err instanceof Error ? err.message : 'Unable to load services')
     } finally {
       setLoading(false)
     }
   }, [token])
 
   useEffect(() => {
-    if (authLoading) {
-      return
-    }
-
+    if (authLoading) return
     const timeoutId = window.setTimeout(() => {
       void loadServices()
     }, 0)
-
-    return () => {
-      window.clearTimeout(timeoutId)
-    }
+    return () => window.clearTimeout(timeoutId)
   }, [authLoading, loadServices])
 
   function startEdit(service: Service) {
@@ -105,30 +111,19 @@ function AdminServicesPage() {
     setForm(EMPTY_FORM)
   }
 
-  async function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!token) return
 
-    if (!token) {
+    const startingPrice = paiseFromRupees(form.starting_price)
+    if (form.starting_price.trim() !== '' && startingPrice === null) {
+      setError('Enter a valid starting price.')
       return
-    }
-
-    let startingPrice: number | null = null
-
-    if (form.starting_price.trim() !== '') {
-      startingPrice = Math.round(
-        Number.parseFloat(form.starting_price) * 100,
-      )
-
-      if (!Number.isFinite(startingPrice) || startingPrice < 0) {
-        setError('Please enter a valid starting price in rupees.')
-        return
-      }
     }
 
     try {
       setSaving(true)
       setError('')
-
       const payload = {
         name: form.name.trim(),
         slug: form.slug.trim(),
@@ -145,48 +140,35 @@ function AdminServicesPage() {
         await updateService(editingId, payload, token)
       }
 
+      toast.success(
+        editingId === null ? 'Service created' : 'Service updated',
+      )
       resetForm()
       await loadServices()
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to save service',
-      )
+      setError(err instanceof Error ? err.message : 'Unable to save service')
     } finally {
       setSaving(false)
     }
   }
 
   async function handleToggleActive(service: Service) {
-    if (!token) {
-      return
-    }
-
+    if (!token) return
     try {
       setError('')
-
       await updateService(
         service.id,
         { is_active: !service.is_active },
         token,
       )
-
       await loadServices()
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to update service',
-      )
+      setError(err instanceof Error ? err.message : 'Unable to update service')
     }
   }
 
   async function handleDelete(service: Service) {
-    if (!token) {
-      return
-    }
-
+    if (!token) return
     if (
       !window.confirm(
         `Delete service "${service.name}"? This cannot be undone.`,
@@ -197,315 +179,239 @@ function AdminServicesPage() {
 
     try {
       setError('')
-
       await deleteService(service.id, token)
       await loadServices()
+      toast.success('Service deleted')
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to delete service',
-      )
+      setError(err instanceof Error ? err.message : 'Unable to delete service')
     }
   }
 
   if (authLoading || loading) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <Navbar />
-
-        <main className="mx-auto max-w-7xl px-6 py-12">
-          <p className="text-gray-500">Loading services...</p>
-        </main>
+      <div className="shop-page">
+        <div className="shop-loading">Loading services…</div>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900">
-      <Navbar />
+    <div className="shop-page">
+      <PageTitle
+        eyebrow="Admin"
+        title="Manage services"
+        description="Set customer instructions, quote flow, and starting prices."
+      />
 
-      <main className="mx-auto max-w-7xl px-6 py-10">
-        <h1 className="text-3xl font-bold">Manage Services</h1>
+      <AdminNavigation />
 
-        <p className="mt-2 text-gray-500">
-          Create, edit, and deactivate shop services.
-        </p>
+      {error ? (
+        <div className="shop-form-error mb-4" role="alert">
+          {error}
+        </div>
+      ) : null}
 
-        {error && (
-          <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
-            {error}
-          </div>
-        )}
-
-        <form
-          onSubmit={handleSubmit}
-          className="mt-8 space-y-4 rounded-xl border bg-white p-6 shadow-sm"
-        >
-          <h2 className="text-xl font-semibold">
-            {editingId === null ? 'Add Service' : 'Edit Service'}
-          </h2>
-
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div>
-              <label
-                htmlFor="service-name"
-                className="block text-sm font-medium"
-              >
-                Name
-              </label>
+      <Surface>
+        <h2>{editingId === null ? 'Add service' : 'Edit service'}</h2>
+        <form className="shop-form-stack shop-section" onSubmit={handleSubmit}>
+          <div className="shop-form-grid">
+            <div className="shop-field">
+              <label htmlFor="service-name">Name</label>
               <input
                 id="service-name"
-                type="text"
+                className="shop-input"
                 required
                 value={form.name}
                 onChange={(event) =>
-                  setForm({ ...form, name: event.target.value })
+                  setForm((current) => ({
+                    ...current,
+                    name: event.target.value,
+                  }))
                 }
-                className="mt-1 w-full rounded-lg border px-4 py-2"
               />
             </div>
 
-            <div>
-              <label
-                htmlFor="service-slug"
-                className="block text-sm font-medium"
-              >
-                Slug
-              </label>
+            <div className="shop-field">
+              <label htmlFor="service-slug">Slug</label>
               <input
                 id="service-slug"
-                type="text"
+                className="shop-input"
                 required
                 value={form.slug}
                 onChange={(event) =>
-                  setForm({ ...form, slug: event.target.value })
+                  setForm((current) => ({
+                    ...current,
+                    slug: event.target.value,
+                  }))
                 }
-                className="mt-1 w-full rounded-lg border px-4 py-2"
               />
             </div>
 
-            <div>
-              <label
-                htmlFor="service-flow-type"
-                className="block text-sm font-medium"
-              >
-                Flow Type
-              </label>
+            <div className="shop-field">
+              <label htmlFor="service-flow">Flow type</label>
               <select
-                id="service-flow-type"
+                id="service-flow"
+                className="shop-select"
                 required
                 value={form.flow_type}
                 onChange={(event) =>
-                  setForm({
-                    ...form,
+                  setForm((current) => ({
+                    ...current,
                     flow_type: event.target.value,
-                  })
+                  }))
                 }
-                className="mt-1 w-full rounded-lg border px-4 py-2"
               >
-                <option value="">Select a flow type</option>
-                {FLOW_TYPES.map((flowType) => (
-                  <option key={flowType} value={flowType}>
-                    {flowType}
+                {FLOW_TYPES.map((flow) => (
+                  <option key={flow} value={flow}>
+                    {formatStatusLabel(flow)}
                   </option>
                 ))}
               </select>
             </div>
 
-            <div>
-              <label
-                htmlFor="service-starting-price"
-                className="block text-sm font-medium"
-              >
-                Starting Price (₹, optional)
-              </label>
+            <div className="shop-field">
+              <label htmlFor="service-price">Starting price (₹)</label>
               <input
-                id="service-starting-price"
+                id="service-price"
+                className="shop-input"
                 type="number"
                 min="0"
                 step="0.01"
                 value={form.starting_price}
                 onChange={(event) =>
-                  setForm({
-                    ...form,
+                  setForm((current) => ({
+                    ...current,
                     starting_price: event.target.value,
-                  })
+                  }))
                 }
-                className="mt-1 w-full rounded-lg border px-4 py-2"
               />
             </div>
-
-            <label className="flex items-center gap-2 self-end pb-2 text-sm font-medium">
-              <input
-                type="checkbox"
-                checked={form.is_active}
-                onChange={(event) =>
-                  setForm({
-                    ...form,
-                    is_active: event.target.checked,
-                  })
-                }
-              />
-              Active
-            </label>
           </div>
 
-          <div>
-            <label
-              htmlFor="service-description"
-              className="block text-sm font-medium"
-            >
-              Description
-            </label>
+          <label className="shop-inline-meta">
+            <input
+              type="checkbox"
+              checked={form.is_active}
+              onChange={(event) =>
+                setForm((current) => ({
+                  ...current,
+                  is_active: event.target.checked,
+                }))
+              }
+            />
+            <span>Active</span>
+          </label>
+
+          <div className="shop-field">
+            <label htmlFor="service-description">Description</label>
             <textarea
               id="service-description"
+              className="shop-textarea"
               rows={2}
               value={form.description}
               onChange={(event) =>
-                setForm({
-                  ...form,
+                setForm((current) => ({
+                  ...current,
                   description: event.target.value,
-                })
+                }))
               }
-              className="mt-1 w-full rounded-lg border px-4 py-2"
             />
           </div>
 
-          <div>
-            <label
-              htmlFor="service-instructions"
-              className="block text-sm font-medium"
-            >
-              Customer Instructions
-            </label>
+          <div className="shop-field">
+            <label htmlFor="service-instructions">Customer instructions</label>
             <textarea
               id="service-instructions"
+              className="shop-textarea"
               rows={3}
               value={form.instructions}
               onChange={(event) =>
-                setForm({
-                  ...form,
+                setForm((current) => ({
+                  ...current,
                   instructions: event.target.value,
-                })
+                }))
               }
-              className="mt-1 w-full rounded-lg border px-4 py-2"
             />
           </div>
 
-          <div className="flex gap-3">
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-lg bg-blue-600 px-6 py-2 font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
-            >
+          <div className="shop-form-actions">
+            <Button type="submit" disabled={saving}>
               {saving
-                ? 'Saving...'
+                ? 'Saving…'
                 : editingId === null
-                  ? 'Create Service'
-                  : 'Save Changes'}
-            </button>
-
-            {editingId !== null && (
-              <button
-                type="button"
-                onClick={resetForm}
-                className="rounded-lg border px-6 py-2 font-semibold hover:bg-gray-100"
-              >
+                  ? 'Create service'
+                  : 'Save service'}
+            </Button>
+            {editingId !== null ? (
+              <Button type="button" variant="outline" onClick={resetForm}>
                 Cancel
-              </button>
-            )}
+              </Button>
+            ) : null}
           </div>
         </form>
+      </Surface>
 
-        <div className="mt-10 overflow-hidden rounded-xl border bg-white shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[800px] text-left">
-              <thead className="border-b bg-gray-50">
+      <section className="shop-section">
+        {services.length === 0 ? (
+          <EmptyState
+            title="No services yet"
+            description="Create the first shop service above."
+          />
+        ) : (
+          <div className="shop-table-wrap">
+            <table className="shop-table">
+              <thead>
                 <tr>
-                  <th className="px-6 py-4 text-sm font-semibold">
-                    Service
-                  </th>
-                  <th className="px-6 py-4 text-sm font-semibold">
-                    Flow Type
-                  </th>
-                  <th className="px-6 py-4 text-sm font-semibold">
-                    Starting Price
-                  </th>
-                  <th className="px-6 py-4 text-sm font-semibold">
-                    Status
-                  </th>
-                  <th className="px-6 py-4 text-sm font-semibold">
-                    Actions
-                  </th>
+                  <th>Service</th>
+                  <th>Flow</th>
+                  <th>Starting price</th>
+                  <th>Status</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
-
-              <tbody className="divide-y">
+              <tbody>
                 {services.map((service) => (
                   <tr key={service.id}>
-                    <td className="px-6 py-4">
-                      <div className="font-semibold">
-                        {service.name}
-                      </div>
-                      <div className="text-sm text-gray-500">
-                        {service.slug}
-                      </div>
+                    <td>
+                      <strong>{service.name}</strong>
+                      <div className="shop-tiny-note">{service.slug}</div>
                     </td>
-
-                    <td className="px-6 py-4 text-sm">
-                      {service.flow_type}
+                    <td>{formatStatusLabel(service.flow_type)}</td>
+                    <td>
+                      {service.starting_price === null
+                        ? 'By quote'
+                        : formatRupees(service.starting_price)}
                     </td>
-
-                    <td className="px-6 py-4">
-                      {service.starting_price !== null
-                        ? `₹${(service.starting_price / 100).toFixed(2)}`
-                        : '—'}
-                    </td>
-
-                    <td className="px-6 py-4">
-                      <span
-                        className={`rounded-full px-3 py-1 text-sm ${
-                          service.is_active
-                            ? 'bg-green-100 text-green-800'
-                            : 'bg-gray-100 text-gray-500'
-                        }`}
+                    <td>
+                      <StatusPill
+                        tone={service.is_active ? 'good' : 'neutral'}
                       >
-                        {service.is_active
-                          ? 'Active'
-                          : 'Inactive'}
-                      </span>
+                        {service.is_active ? 'Active' : 'Inactive'}
+                      </StatusPill>
                     </td>
-
-                    <td className="px-6 py-4">
-                      <div className="flex gap-3 text-sm font-medium">
-                        <button
-                          type="button"
+                    <td>
+                      <div className="shop-actions-cell">
+                        <Button
+                          size="sm"
+                          variant="outline"
                           onClick={() => startEdit(service)}
-                          className="text-blue-600 hover:text-blue-800"
                         >
                           Edit
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleToggleActive(service)
-                          }
-                          className="text-gray-600 hover:text-gray-800"
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void handleToggleActive(service)}
                         >
-                          {service.is_active
-                            ? 'Deactivate'
-                            : 'Activate'}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(service)}
-                          className="text-red-600 hover:text-red-800"
+                          {service.is_active ? 'Deactivate' : 'Activate'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void handleDelete(service)}
                         >
                           Delete
-                        </button>
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -513,8 +419,8 @@ function AdminServicesPage() {
               </tbody>
             </table>
           </div>
-        </div>
-      </main>
+        )}
+      </section>
     </div>
   )
 }

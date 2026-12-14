@@ -1,65 +1,121 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import Navbar from '../components/Navbar'
-import { getProducts } from '../api/products'
-import type { Product } from '../api/types'
+import { useEffect, useMemo, useState } from 'react'
 
-export default function CataloguePage() {
+import { getCategories } from '../api/categories'
+import { getProducts } from '../api/products'
+import type { Category, Product } from '../api/types'
+import { ProductCard } from '../components/ProductCard'
+import { EmptyState, PageTitle } from '../components/store-ui'
+
+function CataloguePage() {
   const [products, setProducts] = useState<Product[]>([])
+  const [categories, setCategories] = useState<Category[]>([])
+  const [search, setSearch] = useState('')
+  const [categoryId, setCategoryId] = useState('')
+  const [availability, setAvailability] = useState('all')
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    async function loadProducts() {
+    async function loadData() {
       try {
         setLoading(true)
-        const data = await getProducts()
-        setProducts(data.items || [])
+        setError('')
+        const [productsRes, categoriesRes] = await Promise.all([
+          getProducts({ page_size: 100 }),
+          getCategories().catch(() => [] as Category[]),
+        ])
+        setProducts(productsRes.items || [])
+        setCategories(categoriesRes)
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Error')
+        setError(
+          err instanceof Error ? err.message : 'Unable to load products',
+        )
       } finally {
         setLoading(false)
       }
     }
-    loadProducts()
+
+    void loadData()
   }, [])
 
+  const filtered = useMemo(() => {
+    const term = search.trim().toLocaleLowerCase()
+    return products.filter((product) => {
+      const matchesTerm =
+        !term ||
+        `${product.name} ${product.sku}`.toLocaleLowerCase().includes(term)
+      const matchesCategory =
+        !categoryId || String(product.category_id) === categoryId
+      const matchesAvailability =
+        availability === 'all' ||
+        (availability === 'available'
+          ? product.stock_quantity > 0
+          : product.stock_quantity === 0)
+      return matchesTerm && matchesCategory && matchesAvailability
+    })
+  }, [products, search, categoryId, availability])
+
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900">
-      <Navbar />
-      <main className="mx-auto max-w-7xl px-6 py-12">
-        <h1 className="text-4xl font-bold mb-8">All Products</h1>
-        {loading && <div>Loading...</div>}
-        {error && <div className="text-red-600">{error}</div>}
-        {!loading && products.length === 0 && <div>No products found.</div>}
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
-          {products.map((product) => (
-            <Link
-              key={product.id}
-              to={`/products/${product.id}`}
-              className="block rounded-lg border bg-white overflow-hidden shadow-sm transition hover:shadow-md"
-            >
-              <div className="relative h-48 bg-gray-100 overflow-hidden">
-                {product.images && product.images.length > 0 ? (
-                  <img
-                    src={`/api/v1/products/${product.id}/images/${product.images[0].id}/public`}
-                    alt={product.name}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center">
-                    <span className="text-5xl">🛍️</span>
-                  </div>
-                )}
-              </div>
-              <div className="p-6">
-                <h3 className="font-semibold">{product.name}</h3>
-                <p className="mt-2 text-gray-500">₹{(product.price / 100).toFixed(2)}</p>
-              </div>
-            </Link>
+    <div className="shop-page">
+      <PageTitle
+        eyebrow="Catalogue"
+        title="Shop products"
+        description="Browse everyday items and place a pickup order. Stock is confirmed by shop staff before collection."
+      />
+
+      <div className="shop-search-row">
+        <input
+          className="shop-input"
+          aria-label="Search by name or SKU"
+          placeholder="Search by name or SKU"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
+        <select
+          className="shop-select"
+          aria-label="Filter by category"
+          value={categoryId}
+          onChange={(event) => setCategoryId(event.target.value)}
+        >
+          <option value="">All categories</option>
+          {categories.map((category) => (
+            <option key={category.id} value={String(category.id)}>
+              {category.name}
+            </option>
+          ))}
+        </select>
+        <select
+          className="shop-select"
+          aria-label="Filter by availability"
+          value={availability}
+          onChange={(event) => setAvailability(event.target.value)}
+        >
+          <option value="all">All stock</option>
+          <option value="available">In stock</option>
+          <option value="unavailable">Out of stock</option>
+        </select>
+      </div>
+
+      {loading ? (
+        <div className="shop-loading">Loading products...</div>
+      ) : error ? (
+        <div className="shop-form-error" role="alert">
+          {error}
+        </div>
+      ) : filtered.length === 0 ? (
+        <EmptyState
+          title="No items match"
+          description="Try another search or clear the filters."
+        />
+      ) : (
+        <div className="shop-grid shop-grid-products">
+          {filtered.map((product) => (
+            <ProductCard key={product.id} product={product} />
           ))}
         </div>
-      </main>
+      )}
     </div>
   )
 }
+
+export default CataloguePage

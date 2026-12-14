@@ -1,5 +1,9 @@
-import { apiRequest } from './client'
+import { API_BASE_URL, apiRequest } from './client'
 import type { Product, ProductListResponse } from './types'
+
+export function getProductImagePublicUrl(productId: number, imageId: number) {
+  return `${API_BASE_URL}/products/${productId}/images/${imageId}/public`
+}
 
 export interface ProductWriteData {
   category_id: number

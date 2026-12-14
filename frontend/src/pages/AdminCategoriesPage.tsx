@@ -1,14 +1,27 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type FormEvent,
+} from 'react'
+import { toast } from 'sonner'
 
-import Navbar from '../components/Navbar'
 import {
   createCategory,
   deleteCategory,
   getCategories,
   updateCategory,
 } from '../api/categories'
-import { useAuth } from '../context/AuthContext'
 import type { Category } from '../api/types'
+import { AdminNavigation } from '../components/AdminNav'
+import {
+  EmptyState,
+  PageTitle,
+  StatusPill,
+  Surface,
+} from '../components/store-ui'
+import { Button } from '../components/ui/button'
+import { useAuth } from '../context/AuthContext'
 
 interface FormState {
   name: string
@@ -28,7 +41,6 @@ function AdminCategoriesPage() {
   const [categories, setCategories] = useState<Category[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-
   const [editingId, setEditingId] = useState<number | null>(null)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
@@ -40,9 +52,7 @@ function AdminCategoriesPage() {
       setError('')
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to load categories',
+        err instanceof Error ? err.message : 'Unable to load categories',
       )
     } finally {
       setLoading(false)
@@ -50,17 +60,11 @@ function AdminCategoriesPage() {
   }, [])
 
   useEffect(() => {
-    if (authLoading) {
-      return
-    }
-
+    if (authLoading) return
     const timeoutId = window.setTimeout(() => {
       void loadCategories()
     }, 0)
-
-    return () => {
-      window.clearTimeout(timeoutId)
-    }
+    return () => window.clearTimeout(timeoutId)
   }, [authLoading, loadCategories])
 
   function startEdit(category: Category) {
@@ -77,17 +81,13 @@ function AdminCategoriesPage() {
     setForm(EMPTY_FORM)
   }
 
-  async function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-
-    if (!token) {
-      return
-    }
+    if (!token) return
 
     try {
       setSaving(true)
       setError('')
-
       const payload = {
         name: form.name.trim(),
         slug: form.slug.trim(),
@@ -100,48 +100,37 @@ function AdminCategoriesPage() {
         await updateCategory(editingId, payload, token)
       }
 
+      toast.success(
+        editingId === null ? 'Category created' : 'Category updated',
+      )
       resetForm()
       await loadCategories()
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to save category',
-      )
+      setError(err instanceof Error ? err.message : 'Unable to save category')
     } finally {
       setSaving(false)
     }
   }
 
   async function handleToggleActive(category: Category) {
-    if (!token) {
-      return
-    }
-
+    if (!token) return
     try {
       setError('')
-
       await updateCategory(
         category.id,
         { is_active: !category.is_active },
         token,
       )
-
       await loadCategories()
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to update category',
+        err instanceof Error ? err.message : 'Unable to update category',
       )
     }
   }
 
   async function handleDelete(category: Category) {
-    if (!token) {
-      return
-    }
-
+    if (!token) return
     if (
       !window.confirm(
         `Delete category "${category.name}"? This cannot be undone.`,
@@ -152,217 +141,169 @@ function AdminCategoriesPage() {
 
     try {
       setError('')
-
       await deleteCategory(category.id, token)
       await loadCategories()
+      toast.success('Category deleted')
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to delete category',
+        err instanceof Error ? err.message : 'Unable to delete category',
       )
     }
   }
 
   if (authLoading || loading) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <Navbar />
-
-        <main className="mx-auto max-w-7xl px-6 py-12">
-          <p className="text-gray-500">Loading categories...</p>
-        </main>
+      <div className="shop-page">
+        <div className="shop-loading">Loading categories…</div>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900">
-      <Navbar />
+    <div className="shop-page">
+      <PageTitle
+        eyebrow="Admin"
+        title="Manage categories"
+        description="Create categories and control which ones appear in the shop."
+      />
 
-      <main className="mx-auto max-w-5xl px-6 py-10">
-        <h1 className="text-3xl font-bold">Manage Categories</h1>
+      <AdminNavigation />
 
-        <p className="mt-2 text-gray-500">
-          Create, edit, and deactivate catalogue categories.
-        </p>
+      {error ? (
+        <div className="shop-form-error mb-4" role="alert">
+          {error}
+        </div>
+      ) : null}
 
-        {error && (
-          <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
-            {error}
-          </div>
-        )}
-
-        <form
-          onSubmit={handleSubmit}
-          className="mt-8 space-y-4 rounded-xl border bg-white p-6 shadow-sm"
-        >
-          <h2 className="text-xl font-semibold">
-            {editingId === null
-              ? 'Add Category'
-              : 'Edit Category'}
-          </h2>
-
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label
-                htmlFor="category-name"
-                className="block text-sm font-medium"
-              >
-                Name
-              </label>
+      <Surface>
+        <h2>{editingId === null ? 'Add category' : 'Edit category'}</h2>
+        <form className="shop-form-stack shop-section" onSubmit={handleSubmit}>
+          <div className="shop-form-grid">
+            <div className="shop-field">
+              <label htmlFor="category-name">Name</label>
               <input
                 id="category-name"
-                type="text"
+                className="shop-input"
                 required
                 value={form.name}
                 onChange={(event) =>
-                  setForm({ ...form, name: event.target.value })
+                  setForm((current) => ({
+                    ...current,
+                    name: event.target.value,
+                  }))
                 }
-                className="mt-1 w-full rounded-lg border px-4 py-2"
               />
             </div>
 
-            <div>
-              <label
-                htmlFor="category-slug"
-                className="block text-sm font-medium"
-              >
-                Slug
-              </label>
+            <div className="shop-field">
+              <label htmlFor="category-slug">Slug</label>
               <input
                 id="category-slug"
-                type="text"
+                className="shop-input"
                 required
                 value={form.slug}
                 onChange={(event) =>
-                  setForm({ ...form, slug: event.target.value })
+                  setForm((current) => ({
+                    ...current,
+                    slug: event.target.value,
+                  }))
                 }
-                className="mt-1 w-full rounded-lg border px-4 py-2"
               />
             </div>
           </div>
 
-          <div>
-            <label
-              htmlFor="category-description"
-              className="block text-sm font-medium"
-            >
-              Description
-            </label>
+          <div className="shop-field">
+            <label htmlFor="category-description">Description</label>
             <textarea
               id="category-description"
+              className="shop-textarea"
               rows={2}
               value={form.description}
               onChange={(event) =>
-                setForm({
-                  ...form,
+                setForm((current) => ({
+                  ...current,
                   description: event.target.value,
-                })
+                }))
               }
-              className="mt-1 w-full rounded-lg border px-4 py-2"
             />
           </div>
 
-          <div className="flex gap-3">
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-lg bg-blue-600 px-6 py-2 font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
-            >
+          <div className="shop-form-actions">
+            <Button type="submit" disabled={saving}>
               {saving
-                ? 'Saving...'
+                ? 'Saving…'
                 : editingId === null
-                  ? 'Create Category'
-                  : 'Save Changes'}
-            </button>
-
-            {editingId !== null && (
-              <button
-                type="button"
-                onClick={resetForm}
-                className="rounded-lg border px-6 py-2 font-semibold hover:bg-gray-100"
-              >
+                  ? 'Create category'
+                  : 'Save category'}
+            </Button>
+            {editingId !== null ? (
+              <Button type="button" variant="outline" onClick={resetForm}>
                 Cancel
-              </button>
-            )}
+              </Button>
+            ) : null}
           </div>
         </form>
+      </Surface>
 
-        <div className="mt-10 overflow-hidden rounded-xl border bg-white shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[700px] text-left">
-              <thead className="border-b bg-gray-50">
+      <section className="shop-section">
+        {categories.length === 0 ? (
+          <EmptyState
+            title="No categories yet"
+            description="Create the first category above."
+          />
+        ) : (
+          <div className="shop-table-wrap">
+            <table className="shop-table">
+              <thead>
                 <tr>
-                  <th className="px-6 py-4 text-sm font-semibold">
-                    Name
-                  </th>
-                  <th className="px-6 py-4 text-sm font-semibold">
-                    Slug
-                  </th>
-                  <th className="px-6 py-4 text-sm font-semibold">
-                    Status
-                  </th>
-                  <th className="px-6 py-4 text-sm font-semibold">
-                    Actions
-                  </th>
+                  <th>Category</th>
+                  <th>Slug</th>
+                  <th>Status</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
-
-              <tbody className="divide-y">
+              <tbody>
                 {categories.map((category) => (
                   <tr key={category.id}>
-                    <td className="px-6 py-4 font-semibold">
-                      {category.name}
+                    <td>
+                      <strong>{category.name}</strong>
+                      {category.description ? (
+                        <div className="shop-tiny-note">
+                          {category.description}
+                        </div>
+                      ) : null}
                     </td>
-
-                    <td className="px-6 py-4 text-sm text-gray-500">
-                      {category.slug}
-                    </td>
-
-                    <td className="px-6 py-4">
-                      <span
-                        className={`rounded-full px-3 py-1 text-sm ${
-                          category.is_active
-                            ? 'bg-green-100 text-green-800'
-                            : 'bg-gray-100 text-gray-500'
-                        }`}
+                    <td>{category.slug}</td>
+                    <td>
+                      <StatusPill
+                        tone={category.is_active ? 'good' : 'neutral'}
                       >
-                        {category.is_active
-                          ? 'Active'
-                          : 'Inactive'}
-                      </span>
+                        {category.is_active ? 'Active' : 'Inactive'}
+                      </StatusPill>
                     </td>
-
-                    <td className="px-6 py-4">
-                      <div className="flex gap-3 text-sm font-medium">
-                        <button
-                          type="button"
+                    <td>
+                      <div className="shop-actions-cell">
+                        <Button
+                          size="sm"
+                          variant="outline"
                           onClick={() => startEdit(category)}
-                          className="text-blue-600 hover:text-blue-800"
                         >
                           Edit
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleToggleActive(category)
-                          }
-                          className="text-gray-600 hover:text-gray-800"
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void handleToggleActive(category)}
                         >
-                          {category.is_active
-                            ? 'Deactivate'
-                            : 'Activate'}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(category)}
-                          className="text-red-600 hover:text-red-800"
+                          {category.is_active ? 'Deactivate' : 'Activate'}
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void handleDelete(category)}
                         >
                           Delete
-                        </button>
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -370,8 +311,8 @@ function AdminCategoriesPage() {
               </tbody>
             </table>
           </div>
-        </div>
-      </main>
+        )}
+      </section>
     </div>
   )
 }

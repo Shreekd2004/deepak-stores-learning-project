@@ -1,132 +1,88 @@
-import { useState } from 'react'
+import { KeyRound } from 'lucide-react'
+import { useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 
 import { forgotPassword } from '../api/auth'
+import { Button } from '../components/ui/button'
 
 function ForgotPasswordPage() {
   const [email, setEmail] = useState('')
-  const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
-  const [success, setSuccess] = useState(false)
+  const [sent, setSent] = useState(false)
+  const [saving, setSaving] = useState(false)
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    setSaving(true)
+    setError('')
 
     try {
-      setLoading(true)
-      setError('')
-
-      await forgotPassword({ email })
-
-      setSuccess(true)
+      await forgotPassword({ email: email.trim() })
+      setSent(true)
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : 'Unable to process request',
+          : 'We could not send a reset link. Please try again.',
       )
     } finally {
-      setLoading(false)
+      setSaving(false)
     }
   }
 
   return (
-    <div className="min-h-screen bg-gray-50">
-      <header className="border-b bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-          <Link
-            to="/"
-            className="text-2xl font-bold text-blue-600"
-          >
-            Deepak Stores
-          </Link>
+    <div className="shop-auth-layout">
+      <section className="shop-auth-panel">
+        <p className="shop-eyebrow flex items-center gap-1.5">
+          <KeyRound size={15} aria-hidden="true" /> Account help
+        </p>
+        <h1>Reset your password</h1>
+        <p className="shop-page-description">
+          Enter the email address linked to your shop account.
+        </p>
 
-          <Link
-            to="/cart"
-            className="font-medium text-gray-700 hover:text-blue-600"
-          >
-            Cart
-          </Link>
-        </div>
-      </header>
-
-      <main className="flex min-h-[calc(100vh-73px)] items-center justify-center px-6 py-12">
-        <div className="w-full max-w-md rounded-2xl border bg-white p-8 shadow-sm">
-          <div className="text-center">
-            <h1 className="text-3xl font-bold">
-              Forgot Password
-            </h1>
-
-            <p className="mt-2 text-gray-500">
-              Enter your email and we will send you a link to reset your password
-            </p>
+        {sent ? (
+          <div className="shop-form-success shop-section">
+            If an account exists for {email}, a reset link has been sent.
           </div>
+        ) : null}
 
-          {error && (
-            <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-              {error}
-            </div>
-          )}
-
-          {success && (
-            <div className="mt-6 rounded-lg border border-green-200 bg-green-50 p-4 text-sm text-green-700">
-              If an account exists with that email, a password reset link has been sent.
-              <br />
-              <Link
-                to="/login"
-                className="mt-2 inline-block font-medium text-blue-600 hover:text-blue-700"
-              >
-                Back to Login
-              </Link>
-            </div>
-          )}
-
-          {!success && (
-            <form
-              onSubmit={handleSubmit}
-              className="mt-8 space-y-5"
-            >
-              <div>
-                <label
-                  htmlFor="email"
-                  className="mb-2 block text-sm font-medium text-gray-700"
-                >
-                  Email
-                </label>
-
-                <input
-                  id="email"
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(event) =>
-                    setEmail(event.target.value)
-                  }
-                  placeholder="you@example.com"
-                  className="w-full rounded-lg border border-gray-300 bg-white px-4 py-3 text-gray-900 outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-500"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full rounded-lg bg-blue-600 px-4 py-3 font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300"
-              >
-                {loading ? 'Sending...' : 'Send Reset Link'}
-              </button>
-            </form>
-          )}
-
-          <div className="mt-6 text-center">
-            <Link
-              to="/login"
-              className="text-sm font-medium text-blue-600 hover:text-blue-700"
-            >
-              Back to Login
-            </Link>
+        {error ? (
+          <div className="shop-form-error shop-section" role="alert">
+            {error}
           </div>
-        </div>
-      </main>
+        ) : null}
+
+        {!sent ? (
+          <form
+            className="shop-form-stack shop-section"
+            onSubmit={handleSubmit}
+          >
+            <div className="shop-field">
+              <label htmlFor="reset-email">Email</label>
+              <input
+                id="reset-email"
+                className="shop-input"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+            </div>
+
+            <Button type="submit" disabled={saving}>
+              {saving ? 'Sending…' : 'Send reset link'}
+            </Button>
+          </form>
+        ) : null}
+
+        <p className="shop-auth-footer">
+          <Link className="shop-text-link" to="/login">
+            Back to sign in
+          </Link>
+        </p>
+      </section>
     </div>
   )
 }

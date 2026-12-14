@@ -1,69 +1,88 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import Navbar from '../components/Navbar'
-import { getProducts } from '../api/products'
-import type { Product } from '../api/types'
 
-export default function CategoryPage() {
+import { getCategory } from '../api/categories'
+import { getProducts } from '../api/products'
+import type { Category, Product } from '../api/types'
+import { ProductCard } from '../components/ProductCard'
+import { EmptyState, PageTitle } from '../components/store-ui'
+import { Button } from '../components/ui/button'
+
+function CategoryPage() {
   const { categoryId } = useParams<{ categoryId: string }>()
+  const [category, setCategory] = useState<Category | null>(null)
   const [products, setProducts] = useState<Product[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
   useEffect(() => {
-    async function loadProducts() {
+    async function loadCategoryProducts() {
       if (!categoryId) return
+      const numericId = Number(categoryId)
+      if (!Number.isInteger(numericId) || numericId <= 0) {
+        setError('Invalid category')
+        setLoading(false)
+        return
+      }
+
       try {
         setLoading(true)
-        // Ideally we'd fetch category details too, but for now we filter products
-        const data = await getProducts()
-        const categoryProducts = (data.items || []).filter(p => p.category_id === Number(categoryId))
-        setProducts(categoryProducts)
+        setError('')
+        const [categoryData, productsData] = await Promise.all([
+          getCategory(numericId).catch(() => null),
+          getProducts({ category_id: numericId, page_size: 100 }),
+        ])
+        setCategory(categoryData)
+        setProducts(productsData.items || [])
       } catch (err) {
-        setError(err instanceof Error ? err.message : 'Error')
+        setError(
+          err instanceof Error ? err.message : 'Unable to load category',
+        )
       } finally {
         setLoading(false)
       }
     }
-    loadProducts()
+
+    void loadCategoryProducts()
   }, [categoryId])
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900">
-      <Navbar />
-      <main className="mx-auto max-w-7xl px-6 py-12">
-        <h1 className="text-4xl font-bold mb-8">Category {categoryId}</h1>
-        {loading && <div>Loading...</div>}
-        {error && <div className="text-red-600">{error}</div>}
-        {!loading && products.length === 0 && <div>No products in this category.</div>}
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-4">
+    <div className="shop-page">
+      <PageTitle
+        eyebrow="Category"
+        title={category?.name ?? `Category ${categoryId ?? ''}`}
+        description={
+          category?.description ??
+          'Browse available products in this category.'
+        }
+        action={
+          <Button asChild variant="outline">
+            <Link to="/catalogue">All products</Link>
+          </Button>
+        }
+      />
+
+      {loading ? (
+        <div className="shop-loading">Loading products…</div>
+      ) : error ? (
+        <div className="shop-form-error" role="alert">
+          {error}
+        </div>
+      ) : products.length === 0 ? (
+        <EmptyState
+          title="No items in this category"
+          description="Check back later or browse the full product catalogue."
+          action={{ label: 'Browse products', to: '/catalogue' }}
+        />
+      ) : (
+        <div className="shop-grid shop-grid-products">
           {products.map((product) => (
-            <Link
-              key={product.id}
-              to={`/products/${product.id}`}
-              className="block rounded-lg border bg-white overflow-hidden shadow-sm transition hover:shadow-md"
-            >
-              <div className="relative h-48 bg-gray-100 overflow-hidden">
-                {product.images && product.images.length > 0 ? (
-                  <img
-                    src={`/api/v1/products/${product.id}/images/${product.images[0].id}/public`}
-                    alt={product.name}
-                    className="w-full h-full object-cover"
-                  />
-                ) : (
-                  <div className="flex h-full items-center justify-center">
-                    <span className="text-5xl">🛍️</span>
-                  </div>
-                )}
-              </div>
-              <div className="p-6">
-                <h3 className="font-semibold">{product.name}</h3>
-                <p className="mt-2 text-gray-500">₹{(product.price / 100).toFixed(2)}</p>
-              </div>
-            </Link>
+            <ProductCard key={product.id} product={product} />
           ))}
         </div>
-      </main>
+      )}
     </div>
   )
 }
+
+export default CategoryPage

@@ -10,6 +10,7 @@ export interface ServiceDetailField {
   type: ServiceDetailFieldType
   required?: boolean
   min?: number
+  max?: number
   options?: { value: string; label: string }[]
 }
 

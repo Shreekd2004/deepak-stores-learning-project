@@ -1,47 +1,40 @@
+import { Check } from 'lucide-react'
 import { Link, useParams } from 'react-router-dom'
 
-import Navbar from '../components/Navbar'
-
+import { Surface } from '../components/store-ui'
+import { Button } from '../components/ui/button'
 
 function OrderSuccessPage() {
-  const { orderId } = useParams()
+  const { orderId } = useParams<{ orderId: string }>()
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900">
-        <Navbar />
-
-      <main className="flex min-h-[calc(100vh-73px)] items-center justify-center px-6">
-        <div className="w-full max-w-lg rounded-2xl border bg-white p-10 text-center shadow-sm">
-          <div className="text-6xl">🎉</div>
-
-          <h1 className="mt-6 text-3xl font-bold">
-            Order Placed!
-          </h1>
-
-          <p className="mt-3 text-gray-500">
-            Thank you for shopping with Deepak Stores.
-          </p>
-
-          {orderId && (
-            <div className="mt-6 rounded-lg bg-gray-50 p-4">
-              <p className="text-sm text-gray-500">
-                Order ID
-              </p>
-
-              <p className="mt-1 text-xl font-bold">
-                #{orderId}
-              </p>
-            </div>
-          )}
-
-          <Link
-            to="/"
-            className="mt-8 inline-block rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white hover:bg-blue-700"
-          >
-            Continue Shopping
-          </Link>
+    <div className="shop-page shop-page-narrow">
+      <Surface>
+        <div className="shop-confirmation-mark">
+          <Check aria-hidden="true" />
         </div>
-      </main>
+        <h1 className="shop-section">Pickup order placed</h1>
+        <p className="mt-2 text-muted-foreground">
+          Thanks for shopping with Deepak Stores. Staff will check availability
+          and update your order status.
+        </p>
+
+        {orderId ? (
+          <div className="shop-panel-soft shop-section">
+            <p className="shop-tiny-note">Order number</p>
+            <strong>#{orderId}</strong>
+          </div>
+        ) : null}
+
+        <div className="shop-form-actions shop-section">
+          <Button asChild>
+            <Link to="/catalogue">Continue shopping</Link>
+          </Button>
+          <Button asChild variant="outline">
+            <Link to="/my-orders">My orders</Link>
+          </Button>
+        </div>
+      </Surface>
     </div>
   )
 }

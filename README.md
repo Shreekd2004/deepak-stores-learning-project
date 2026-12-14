@@ -18,6 +18,7 @@ A full-stack e-commerce application for a local multi-service shop, built with p
 - [Implementation plan](docs/implementation-plan.md): phased delivery plan from product preparation to production readiness.
 - [Build guide](BUILD_GUIDE.md): practical Git, GitHub, DevOps, and portfolio guidance.
 - [Quality and operations](docs/quality-and-operations.md): testing strategy, deployment, future enhancements, and Version 1 definition of done.
+- [Operations](docs/operations/): deployment guide, backup/restore, monitoring, runbooks, and the Phase 6 accessibility/security review.
 
 ## Quick Start
 
@@ -168,8 +169,14 @@ deepak-stores/
 │   ├── tests/              # Component tests
 │   ├── package.json
 │   ├── vitest.config.ts
-│   └── Dockerfile
+│   ├── Dockerfile
+│   ├── Dockerfile.prod       # Production multi-stage build (nginx)
+│   └── docker/nginx.conf     # SPA config for the production image
+├── deploy/nginx/             # Edge reverse proxy config (HTTPS)
+├── docs/operations/          # Deployment, backup, monitoring, runbooks
+├── scripts/                  # backup_db.sh, restore_db.sh, load_test.py
 ├── docker-compose.yml
+├── docker-compose.prod.yml
 ├── .github/workflows/ci.yml
 ├── .env.example
 ├── .pre-commit-config.yaml
@@ -188,6 +195,10 @@ deepak-stores/
 | `CELERY_RESULT_BACKEND` | Redis connection string | Yes |
 | `UPLOAD_DIR` | Local upload directory (default: storage) | No |
 | `MAX_UPLOAD_SIZE_BYTES` | Max upload size (default: 10MB) | No |
+| `ENVIRONMENT` | `development` or `production` (production hides /docs) | No |
+| `CORS_ORIGINS` | Comma-separated allowed frontend origins | No |
+| `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Production database credentials (`docker-compose.prod.yml`) | Prod only |
+| `VITE_API_URL` | Public API origin baked into the production frontend build | Prod only |
 
 ## Database Migrations
 
@@ -205,28 +216,34 @@ uv run alembic downgrade -1
 
 ## Deployment
 
-### Staging/Production Checklist
+### Production (single VPS)
 
-1. **Environment**: Set `ENVIRONMENT=production` in `.env`
-2. **Secrets**: Generate secure `JWT_SECRET_KEY`, use managed PostgreSQL/Redis/RabbitMQ
-3. **CORS**: Update `allow_origins` in `app/main.py` for production domain
-4. **HTTPS**: Configure reverse proxy (nginx/Traefik) with TLS certificates
-5. **Docker**: Build production images with `docker compose -f docker-compose.yml -f docker-compose.prod.yml build`
-6. **Migrations**: Run `alembic upgrade head` as a separate deployment step
-7. **Health Checks**: Verify `/health` endpoint and worker task processing
+The full production deployment procedure — server provisioning, TLS with
+Let's Encrypt, environment variables, the release checklist, and rollback —
+is documented in [docs/operations/deployment.md](docs/operations/deployment.md).
 
-### Docker Production Build
+Quick reference:
 
 ```bash
-# Build images
-docker compose build
+# Build images and run migrations once as a release job
+docker compose -f docker-compose.yml -f docker-compose.prod.yml build
+docker compose -f docker-compose.yml -f docker-compose.prod.yml run --rm web uv run alembic upgrade head
 
-# Run in production mode
-docker compose up -d
+# Start the stack
+docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+```
 
-# View logs
-docker compose logs -f web
-docker compose logs -f worker
+### Backups and load testing
+
+```bash
+# Daily DB backup with retention (schedule via cron — see docs/operations/backup-and-restore.md)
+./scripts/backup_db.sh
+
+# Restore drill into a throwaway database
+./scripts/restore_db.sh backups/<dump-file> deepak_stores_restore_test --yes
+
+# Load test (front-end of the catalogue and order path) — run against local/staging only
+cd backend && uv run python ../scripts/load_test.py --duration 30 --users 10
 ```
 
 ## API Endpoints

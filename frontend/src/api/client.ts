@@ -1,4 +1,8 @@
-const API_BASE_URL = 'http://localhost:8000/api/v1'
+const API_ROOT = (
+  import.meta.env.VITE_API_URL || 'http://localhost:8000'
+).replace(/\/+$/, '')
+
+export const API_BASE_URL = `${API_ROOT}/api/v1`
 
 type RequestOptions = RequestInit & {
   token?: string
@@ -13,8 +17,8 @@ export async function apiRequest<T>(
   const headers = new Headers(options.headers)
 
   if (!(fetchOptions.body instanceof FormData)) {
-  headers.set('Content-Type', 'application/json')
-}
+    headers.set('Content-Type', 'application/json')
+  }
 
   if (token) {
     headers.set('Authorization', `Bearer ${token}`)
@@ -41,5 +45,14 @@ export async function apiRequest<T>(
     throw new Error(message)
   }
 
-  return response.json() as Promise<T>
+  if (response.status === 204) {
+    return undefined as T
+  }
+
+  const text = await response.text()
+  if (!text) {
+    return undefined as T
+  }
+
+  return JSON.parse(text) as T
 }

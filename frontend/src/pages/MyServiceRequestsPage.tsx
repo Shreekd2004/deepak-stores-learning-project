@@ -1,25 +1,32 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
-import Navbar from '../components/Navbar'
-import { getMyServiceRequests } from '../api/services'
+import { getMyServiceRequests, getServices } from '../api/services'
+import type { Service, ServiceRequest } from '../api/types'
+import {
+  EmptyState,
+  PageTitle,
+  RoleNotice,
+  StatusPill,
+} from '../components/store-ui'
+import {
+  formatRupees,
+  formatStatusLabel,
+  statusTone,
+} from '../lib/format'
+import { Button } from '../components/ui/button'
 import { useAuth } from '../context/AuthContext'
-import type { ServiceRequest } from '../api/types'
 
-function formatStatus(status: string) {
-  return status
-    .split('_')
-    .map(
-      (word) =>
-        word.charAt(0).toUpperCase() + word.slice(1),
-    )
-    .join(' ')
+function displayDate(value: string): string {
+  return new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(
+    new Date(value),
+  )
 }
 
 function MyServiceRequestsPage() {
   const { user, token, loading: authLoading } = useAuth()
-
   const [requests, setRequests] = useState<ServiceRequest[]>([])
+  const [services, setServices] = useState<Service[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -32,10 +39,12 @@ function MyServiceRequestsPage() {
 
       try {
         setError('')
-
-        const data = await getMyServiceRequests(token)
-
-        setRequests(data)
+        const [requestsData, servicesData] = await Promise.all([
+          getMyServiceRequests(token),
+          getServices().catch(() => [] as Service[]),
+        ])
+        setRequests(requestsData)
+        setServices(servicesData)
       } catch (err) {
         setError(
           err instanceof Error
@@ -48,178 +57,81 @@ function MyServiceRequestsPage() {
     }
 
     if (!authLoading) {
-      loadRequests()
+      void loadRequests()
     }
   }, [token, user, authLoading])
 
   if (authLoading || loading) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <Navbar />
-
-        <main className="mx-auto max-w-7xl px-6 py-12">
-          <p className="text-gray-500">
-            Loading service requests...
-          </p>
-        </main>
-      </div>
-    )
-  }
-
-  if (!user || !token) {
-    return (
-      <div className="min-h-screen bg-gray-50">
-        <Navbar />
-
-        <main className="mx-auto max-w-2xl px-6 py-16">
-          <div className="rounded-xl border bg-white p-10 text-center shadow-sm">
-            <h1 className="text-2xl font-bold">
-              Login required
-            </h1>
-
-            <p className="mt-2 text-gray-500">
-              Please log in to view your service requests.
-            </p>
-
-            <Link
-              to="/login"
-              className="mt-6 inline-block rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white"
-            >
-              Log In
-            </Link>
-          </div>
-        </main>
+      <div className="shop-page">
+        <div className="shop-loading">Loading your requests…</div>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900">
-      <Navbar />
+    <div className="shop-page">
+      <RoleNotice>
+        <PageTitle
+          eyebrow="Your account"
+          title="My service requests"
+          description="Follow the work you have requested and any quote from the shop."
+          action={
+            <Button asChild variant="outline">
+              <Link to="/services">Browse services</Link>
+            </Button>
+          }
+        />
 
-      <main className="mx-auto max-w-7xl px-6 py-10">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
-            <h1 className="text-3xl font-bold">
-              My Service Requests
-            </h1>
-
-            <p className="mt-2 text-gray-500">
-              View your service request history and status.
-            </p>
-          </div>
-
-          <Link
-            to="/services"
-            className="font-medium text-blue-600 hover:text-blue-700"
-          >
-            Browse Services
-          </Link>
-        </div>
-
-        {error && (
-          <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
+        {error ? (
+          <div className="shop-form-error mb-4" role="alert">
             {error}
           </div>
-        )}
+        ) : null}
 
         {requests.length === 0 ? (
-          <div className="mt-10 rounded-xl border bg-white p-12 text-center shadow-sm">
-            <h2 className="text-xl font-semibold">
-              No service requests yet
-            </h2>
-
-            <p className="mt-2 text-gray-500">
-              Your service request history will appear here.
-            </p>
-
-            <Link
-              to="/services"
-              className="mt-6 inline-block rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white"
-            >
-              Browse Services
-            </Link>
-          </div>
+          <EmptyState
+            title="No requests yet"
+            description="Requests you submit for custom services will appear here."
+            action={{ label: 'Browse services', to: '/services' }}
+          />
         ) : (
-          <div className="mt-10 overflow-hidden rounded-xl border bg-white shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[800px] text-left">
-                <thead className="border-b bg-gray-50">
-                  <tr>
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Request
-                    </th>
+          <div className="shop-form-stack">
+            {requests.map((request) => {
+              const serviceName =
+                services.find((service) => service.id === request.service_id)
+                  ?.name ?? `Service #${request.service_id}`
 
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Service
-                    </th>
+              return (
+                <article key={request.id} className="shop-surface">
+                  <div className="shop-section-title">
+                    <div>
+                      <p className="shop-tiny-note">
+                        Request #{request.id} · {displayDate(request.created_at)}
+                      </p>
+                      <h2>{serviceName}</h2>
+                    </div>
+                    <StatusPill tone={statusTone(request.status)}>
+                      {formatStatusLabel(request.status)}
+                    </StatusPill>
+                  </div>
 
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Date
-                    </th>
+                  <p className="whitespace-pre-line">{request.requirements}</p>
 
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Status
-                    </th>
-
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Quoted Amount
-                    </th>
-
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Action
-                    </th>
-                  </tr>
-                </thead>
-
-                <tbody className="divide-y">
-                  {requests.map((request) => (
-                    <tr key={request.id}>
-                      <td className="px-6 py-5 font-semibold">
-                        #{request.id}
-                      </td>
-
-                      <td className="px-6 py-5">
-                        Service #{request.service_id}
-                      </td>
-
-                      <td className="px-6 py-5 text-gray-600">
-                        {new Date(request.created_at).toLocaleDateString()}
-                      </td>
-
-                      <td className="px-6 py-5">
-                        <span className="rounded-full bg-gray-100 px-3 py-1 text-sm">
-                          {formatStatus(request.status)}
-                        </span>
-                      </td>
-
-                      <td className="px-6 py-5 font-medium">
-                        {request.quoted_amount ? (
-                          <>
-                            ₹
-                            {(request.quoted_amount / 100).toFixed(2)}
-                          </>
-                        ) : (
-                          <span className="text-gray-500">Not quoted yet</span>
-                        )}
-                      </td>
-
-                      <td className="px-6 py-5">
-                        <Link
-                          to={`/services/${request.service_id}/request`}
-                          className="font-medium text-blue-600 hover:text-blue-700"
-                        >
-                          View Details
-                        </Link>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  <div className="shop-inline-meta mt-3">
+                    <span>
+                      Quote:{' '}
+                      {request.quoted_amount === null
+                        ? 'Not quoted yet'
+                        : formatRupees(request.quoted_amount)}
+                    </span>
+                  </div>
+                </article>
+              )
+            })}
           </div>
         )}
-      </main>
+      </RoleNotice>
     </div>
   )
 }

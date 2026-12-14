@@ -1,16 +1,17 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
-import Navbar from '../components/Navbar'
 import { getServices } from '../api/services'
 import type { Service } from '../api/types'
+import { EmptyState, PageTitle } from '../components/store-ui'
+import { formatRupees } from '../lib/format'
+import { Button } from '../components/ui/button'
 
-function formatPrice(price: number | null) {
-  if (price === null) {
-    return 'Price on request'
-  }
-
-  return `₹${(price / 100).toFixed(2)}`
+const serviceDescriptions: Record<string, string> = {
+  printing: 'Choose paper, colour mode, number of copies, and finishing.',
+  binding: 'Share binding style, page count, copies, and cover preference.',
+  photocopying: 'Tell us the paper size, colour, sides, and copy count.',
+  tshirt: 'Describe shirt colour, size, quantity, and print placement.',
 }
 
 function ServicesPage() {
@@ -22,103 +23,75 @@ function ServicesPage() {
     async function loadServices() {
       try {
         setError('')
-
         const data = await getServices()
-
         setServices(data)
       } catch (err) {
         setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to load services',
+          err instanceof Error ? err.message : 'Unable to load services',
         )
       } finally {
         setLoading(false)
       }
     }
 
-    loadServices()
+    void loadServices()
   }, [])
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900">
-      <Navbar />
+    <div className="shop-page">
+      <PageTitle
+        eyebrow="Made-to-order"
+        title="Shop services"
+        description="Send the details and any artwork. Staff review requests and confirm pricing before work begins."
+      />
 
-      <main className="mx-auto max-w-7xl px-6 py-12">
-        <div className="max-w-2xl">
-          <h1 className="text-3xl font-bold">
-            Our Services
-          </h1>
-
-          <p className="mt-3 text-gray-600">
-            Get printing, binding, photocopying, and
-            customisation services from Deepak Stores.
-          </p>
+      {loading ? (
+        <div className="shop-loading">Loading services…</div>
+      ) : error ? (
+        <div className="shop-form-error" role="alert">
+          {error}
         </div>
+      ) : services.length === 0 ? (
+        <EmptyState
+          title="No services listed"
+          description="Please check back later or send an enquiry to our staff."
+          action={{ label: 'Send an enquiry', to: '/enquiries' }}
+        />
+      ) : (
+        <div className="shop-grid shop-grid-services">
+          {services.map((service) => (
+            <article key={service.id} className="shop-service-card">
+              <h2>{service.name}</h2>
+              <p>
+                {service.description ||
+                  serviceDescriptions[service.flow_type] ||
+                  'Contact the shop for details.'}
+              </p>
+              <div className="shop-service-card-footer">
+                <span className="shop-tiny-note">
+                  {service.starting_price === null
+                    ? 'Price by quote'
+                    : `From ${formatRupees(service.starting_price)}`}
+                </span>
+                <Button asChild size="sm">
+                  <Link to={`/services/${service.slug}`}>View service</Link>
+                </Button>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
 
-        {loading && (
-          <div className="mt-10 rounded-xl border bg-white p-8">
-            <p className="text-gray-500">
-              Loading services...
-            </p>
-          </div>
-        )}
-
-        {error && (
-          <div className="mt-10 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
-            {error}
-          </div>
-        )}
-
-        {!loading && !error && services.length === 0 && (
-          <div className="mt-10 rounded-xl border bg-white p-8 text-center">
-            <h2 className="text-xl font-semibold">
-              No services available
-            </h2>
-
-            <p className="mt-2 text-gray-500">
-              Please check back later.
-            </p>
-          </div>
-        )}
-
-        {!loading && !error && services.length > 0 && (
-          <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {services.map((service) => (
-              <article
-                key={service.id}
-                className="rounded-xl border bg-white p-6 shadow-sm"
-              >
-                <div className="flex items-start justify-between gap-4">
-                  <h2 className="text-xl font-bold">
-                    {service.name}
-                  </h2>
-
-                  <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">
-                    {service.flow_type}
-                  </span>
-                </div>
-
-                <p className="mt-4 text-gray-600">
-                  {service.description ||
-                    'Service details available on request.'}
-                </p>
-
-                <p className="mt-5 font-semibold">
-                  From {formatPrice(service.starting_price)}
-                </p>
-
-                <Link
-                  to={`/services/${service.slug}`}
-                  className="mt-6 inline-block rounded-lg bg-blue-600 px-5 py-3 font-semibold text-white hover:bg-blue-700"
-                >
-                  View Service
-                </Link>
-              </article>
-            ))}
-          </div>
-        )}
-      </main>
+      <section className="shop-section shop-panel-soft">
+        <h2>Need help with another service?</h2>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Ask staff about mobile recharge, bank-account assistance, or
+          life-insurance assistance.
+        </p>
+        <Button asChild variant="outline" className="mt-4">
+          <Link to="/enquiries">Send an enquiry</Link>
+        </Button>
+      </section>
     </div>
   )
 }

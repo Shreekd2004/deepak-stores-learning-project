@@ -1,14 +1,24 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
+import { toast } from 'sonner'
 
-import Navbar from '../components/Navbar'
 import { getDashboardStats } from '../api/admin'
-import {
-  getAllOrdersForStaff,
-  updateOrderStatus,
-} from '../api/orders'
-import { useAuth } from '../context/AuthContext'
+import { getAllOrdersForStaff, updateOrderStatus } from '../api/orders'
 import type { DashboardStats, Order } from '../api/types'
+import { StaffNavigation } from '../components/AdminNav'
+import {
+  EmptyState,
+  PageTitle,
+  StatusPill,
+  Surface,
+} from '../components/store-ui'
+import {
+  formatRupees,
+  formatStatusLabel,
+  statusTone,
+} from '../lib/format'
+import { Button } from '../components/ui/button'
+import { useAuth } from '../context/AuthContext'
 
 const ORDER_STATUSES = [
   'pending_confirmation',
@@ -17,16 +27,6 @@ const ORDER_STATUSES = [
   'completed',
   'cancelled',
 ]
-
-function formatStatus(status: string) {
-  return status
-    .split('_')
-    .map(
-      (word) =>
-        word.charAt(0).toUpperCase() + word.slice(1),
-    )
-    .join(' ')
-}
 
 function DashboardPage() {
   const { user, token, loading: authLoading } = useAuth()
@@ -38,9 +38,7 @@ function DashboardPage() {
   const [stats, setStats] = useState<DashboardStats | null>(null)
   const [statsLoading, setStatsLoading] = useState(true)
   const [statsError, setStatsError] = useState('')
-  const [updatingOrderId, setUpdatingOrderId] = useState<
-    number | null
-  >(null)
+  const [updatingOrderId, setUpdatingOrderId] = useState<number | null>(null)
 
   useEffect(() => {
     async function loadOrders() {
@@ -56,16 +54,10 @@ function DashboardPage() {
 
       try {
         setError('')
-
         const data = await getAllOrdersForStaff(token)
-
         setOrders(data)
       } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to load orders',
-        )
+        setError(err instanceof Error ? err.message : 'Unable to load orders')
       } finally {
         setLoading(false)
       }
@@ -84,9 +76,7 @@ function DashboardPage() {
 
       try {
         setStatsError('')
-
         const data = await getDashboardStats(token)
-
         setStats(data)
       } catch (err) {
         setStatsError(
@@ -100,41 +90,36 @@ function DashboardPage() {
     }
 
     if (!authLoading) {
-      loadOrders()
-      loadStats()
+      void loadOrders()
+      void loadStats()
     }
   }, [token, user, authLoading])
 
-  async function handleStatusChange(
-    orderId: number,
-    newStatus: string,
-  ) {
-    if (!token) {
-      return
-    }
+  async function handleStatusChange(orderId: number, newStatus: string) {
+    if (!token) return
 
     try {
       setUpdatingOrderId(orderId)
       setError('')
 
-      const updatedOrder = await updateOrderStatus(
-        orderId,
-        newStatus,
-        token,
-      )
-
+      const updatedOrder = await updateOrderStatus(orderId, newStatus, token)
       setOrders((currentOrders) =>
         currentOrders.map((order) =>
-          order.id === updatedOrder.id
-            ? updatedOrder
-            : order,
+          order.id === updatedOrder.id ? updatedOrder : order,
         ),
       )
+
+      try {
+        const refreshedStats = await getDashboardStats(token)
+        setStats(refreshedStats)
+      } catch {
+        // Best-effort stat refresh
+      }
+
+      toast.success(`Order #${orderId} updated`)
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to update order status',
+        err instanceof Error ? err.message : 'Unable to update order status',
       )
     } finally {
       setUpdatingOrderId(null)
@@ -143,265 +128,151 @@ function DashboardPage() {
 
   if (authLoading || loading) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <Navbar />
-
-        <main className="mx-auto max-w-7xl px-6 py-12">
-          <p className="text-gray-500">
-            Loading orders...
-          </p>
-        </main>
+      <div className="shop-page">
+        <div className="shop-loading">Loading orders…</div>
       </div>
     )
   }
 
   if (!user || !token) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <Navbar />
-
-        <main className="mx-auto max-w-2xl px-6 py-16">
-          <div className="rounded-xl border bg-white p-10 text-center shadow-sm">
-            <h1 className="text-2xl font-bold">
-              Staff login required
-            </h1>
-
-            <p className="mt-2 text-gray-500">
-              Please log in to access the order dashboard.
-            </p>
-
-            <Link
-              to="/login"
-              className="mt-6 inline-block rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white"
-            >
-              Log In
-            </Link>
-          </div>
-        </main>
+      <div className="shop-page shop-page-narrow">
+        <Surface>
+          <h2>Staff login required</h2>
+          <p className="mt-2 text-muted-foreground">
+            Please sign in to access the order dashboard.
+          </p>
+          <Button asChild className="mt-5">
+            <Link to="/login">Sign in</Link>
+          </Button>
+        </Surface>
       </div>
     )
   }
 
   if (user.role !== 'admin' && user.role !== 'staff') {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <Navbar />
-
-        <main className="mx-auto max-w-2xl px-6 py-16">
-          <div className="rounded-xl border bg-white p-10 text-center shadow-sm">
-            <h1 className="text-2xl font-bold">
-              Access denied
-            </h1>
-
-            <p className="mt-2 text-gray-500">
-              You do not have permission to access the
-              staff order dashboard.
-            </p>
-
-            <Link
-              to="/"
-              className="mt-6 inline-block rounded-lg bg-gray-900 px-6 py-3 font-semibold text-white"
-            >
-              Back to Home
-            </Link>
-          </div>
-        </main>
+      <div className="shop-page shop-page-narrow">
+        <Surface>
+          <h2>Access denied</h2>
+          <p className="mt-2 text-muted-foreground">
+            You do not have permission to access the staff order dashboard.
+          </p>
+          <Button asChild variant="outline" className="mt-5">
+            <Link to="/">Back to store</Link>
+          </Button>
+        </Surface>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900">
-      <Navbar />
+    <div className="shop-page">
+      <PageTitle
+        eyebrow="Staff workspace"
+        title="Order dashboard"
+        description="Review pickup orders and update their fulfilment status."
+      />
 
-      <main className="mx-auto max-w-7xl px-6 py-10">
-        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-          <div>
-            <h1 className="text-3xl font-bold">
-              Order Dashboard
-            </h1>
+      <StaffNavigation />
 
-            <p className="mt-2 text-gray-500">
-              View and manage customer pickup orders.
-            </p>
-          </div>
+      {statsLoading ? (
+        <div className="shop-loading">Loading shop totals…</div>
+      ) : statsError ? (
+        <div className="shop-form-error" role="alert">
+          {statsError}
+        </div>
+      ) : stats ? (
+        <div className="shop-stat-grid">
+          {[
+            ['Pending Orders', stats.pending_orders],
+            ['Pending Service Requests', stats.pending_service_requests],
+            ['New Enquiries', stats.new_enquiries],
+            ['Low Stock Products', stats.low_stock_products],
+          ].map(([label, value]) => (
+            <div className="shop-stat" key={String(label)}>
+              <div className="shop-stat-label">{label}</div>
+              <div className="shop-stat-value">{value}</div>
+            </div>
+          ))}
+        </div>
+      ) : null}
 
-          <div className="flex gap-4">
-            <Link
-              to="/dashboard/service-requests"
-              className="font-medium text-blue-600 hover:text-blue-700"
-            >
-              Service Requests Dashboard
-            </Link>
-            <Link
-              to="/"
-              className="font-medium text-blue-600 hover:text-blue-700"
-            >
-              Back to Store
-            </Link>
-          </div>
+      <section className="shop-section">
+        <div className="shop-section-title">
+          <h2>Recent orders</h2>
+          <span className="shop-tiny-note">
+            Confirm stock before marking an order ready.
+          </span>
         </div>
 
-        <section className="mt-8">
-          {statsLoading ? (
-            <p className="text-gray-500">
-              Loading stats...
-            </p>
-          ) : statsError ? (
-            <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
-              {statsError}
-            </div>
-          ) : stats ? (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              {[
-                {
-                  title: 'Pending Orders',
-                  value: stats.pending_orders,
-                },
-                {
-                  title: 'Pending Service Requests',
-                  value: stats.pending_service_requests,
-                },
-                {
-                  title: 'New Enquiries',
-                  value: stats.new_enquiries,
-                },
-                {
-                  title: 'Low Stock Products',
-                  value: stats.low_stock_products,
-                },
-              ].map((card) => (
-                <div
-                  key={card.title}
-                  className="rounded-xl border bg-white p-6 shadow-sm"
-                >
-                  <p className="text-sm font-medium text-gray-500">
-                    {card.title}
-                  </p>
-
-                  <p className="mt-2 text-3xl font-bold">
-                    {card.value}
-                  </p>
-                </div>
-              ))}
-            </div>
-          ) : null}
-        </section>
-
-        {error && (
-          <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
+        {error ? (
+          <div className="shop-form-error mb-4" role="alert">
             {error}
           </div>
-        )}
+        ) : null}
 
         {orders.length === 0 ? (
-          <div className="mt-10 rounded-xl border bg-white p-12 text-center shadow-sm">
-            <h2 className="text-xl font-semibold">
-              No orders yet
-            </h2>
-
-            <p className="mt-2 text-gray-500">
-              Customer orders will appear here.
-            </p>
-          </div>
+          <EmptyState
+            title="No orders yet"
+            description="New pickup orders will appear here."
+          />
         ) : (
-          <div className="mt-10 overflow-hidden rounded-xl border bg-white shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[800px] text-left">
-                <thead className="border-b bg-gray-50">
-                  <tr>
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Order
-                    </th>
-
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Customer
-                    </th>
-
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Items
-                    </th>
-
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Total
-                    </th>
-
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Status
-                    </th>
-
-                    <th className="px-6 py-4 text-sm font-semibold">
-                      Update
-                    </th>
+          <div className="shop-table-wrap">
+            <table className="shop-table">
+              <thead>
+                <tr>
+                  <th>Order</th>
+                  <th>Customer</th>
+                  <th>Items</th>
+                  <th>Total</th>
+                  <th>Status</th>
+                  <th>Update</th>
+                </tr>
+              </thead>
+              <tbody>
+                {orders.map((order) => (
+                  <tr key={order.id}>
+                    <td>
+                      <strong>#{order.id}</strong>
+                    </td>
+                    <td>User #{order.user_id}</td>
+                    <td>
+                      {order.items.reduce(
+                        (total, item) => total + item.quantity,
+                        0,
+                      )}
+                    </td>
+                    <td>{formatRupees(order.total_amount)}</td>
+                    <td>
+                      <StatusPill tone={statusTone(order.status)}>
+                        {formatStatusLabel(order.status)}
+                      </StatusPill>
+                    </td>
+                    <td>
+                      <select
+                        className="shop-select"
+                        aria-label={`Update order #${order.id} status`}
+                        value={order.status}
+                        disabled={updatingOrderId === order.id}
+                        onChange={(event) =>
+                          void handleStatusChange(order.id, event.target.value)
+                        }
+                      >
+                        {ORDER_STATUSES.map((status) => (
+                          <option key={status} value={status}>
+                            {formatStatusLabel(status)}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
                   </tr>
-                </thead>
-
-                <tbody className="divide-y">
-                  {orders.map((order) => (
-                    <tr key={order.id}>
-                      <td className="px-6 py-5 font-semibold">
-                        #{order.id}
-                      </td>
-
-                      <td className="px-6 py-5">
-                        User #{order.user_id}
-                      </td>
-
-                      <td className="px-6 py-5">
-                        {order.items.reduce(
-                          (total, item) =>
-                            total + item.quantity,
-                          0,
-                        )}
-                      </td>
-
-                      <td className="px-6 py-5 font-medium">
-                        ₹
-                        {(
-                          order.total_amount / 100
-                        ).toFixed(2)}
-                      </td>
-
-                      <td className="px-6 py-5">
-                        <span className="rounded-full bg-gray-100 px-3 py-1 text-sm">
-                          {formatStatus(order.status)}
-                        </span>
-                      </td>
-
-                      <td className="px-6 py-5">
-                        <select
-                          value={order.status}
-                          disabled={
-                            updatingOrderId === order.id
-                          }
-                          onChange={(event) =>
-                            handleStatusChange(
-                              order.id,
-                              event.target.value,
-                            )
-                          }
-                          className="rounded-lg border px-3 py-2 text-sm"
-                        >
-                          {ORDER_STATUSES.map(
-                            (status) => (
-                              <option
-                                key={status}
-                                value={status}
-                              >
-                                {formatStatus(status)}
-                              </option>
-                            ),
-                          )}
-                        </select>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </tbody>
+            </table>
           </div>
         )}
-      </main>
+      </section>
     </div>
   )
 }

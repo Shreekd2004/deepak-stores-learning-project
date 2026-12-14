@@ -1,10 +1,11 @@
-import type { ReactNode } from 'react';
-import { describe, it, expect, vi } from 'vitest';
-import { render, screen } from '@testing-library/react';
-import Navbar from '../components/Navbar';
-import { BrowserRouter } from 'react-router-dom';
-import { AuthProvider } from '../context/AuthContext';
-import { CartProvider } from '../context/CartContext';
+import type { ReactNode } from 'react'
+import { BrowserRouter } from 'react-router-dom'
+import { describe, expect, it, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+
+import { StoreShell } from '../components/StoreShell'
+import { AuthProvider } from '../context/AuthContext'
+import { CartProvider } from '../context/CartContext'
 
 // Mock localStorage
 const localStorageMock = {
@@ -12,40 +13,48 @@ const localStorageMock = {
   setItem: vi.fn(),
   removeItem: vi.fn(),
   clear: vi.fn(),
-};
+}
 Object.defineProperty(window, 'localStorage', {
   writable: true,
   value: localStorageMock,
-});
+})
 
 // Mock API
 vi.mock('../api/auth', () => ({
   getCurrentUser: vi.fn().mockResolvedValue(null),
-}));
+  logout: vi.fn().mockResolvedValue(undefined),
+}))
 
 const renderWithProviders = (component: ReactNode) => {
   return render(
     <BrowserRouter>
       <AuthProvider>
-        <CartProvider>
-          {component}
-        </CartProvider>
+        <CartProvider>{component}</CartProvider>
       </AuthProvider>
-    </BrowserRouter>
-  );
-};
+    </BrowserRouter>,
+  )
+}
 
-describe('Navbar', () => {
+describe('StoreShell', () => {
   it('renders shop name', () => {
-    renderWithProviders(<Navbar />);
-    expect(screen.getByText(/Deepak Stores/i)).toBeInTheDocument();
-  });
+    renderWithProviders(
+      <StoreShell>
+        <div>Body</div>
+      </StoreShell>,
+    )
+    expect(screen.getByLabelText('Deepak Stores home')).toBeInTheDocument()
+  })
 
   it('renders navigation links', () => {
-    renderWithProviders(<Navbar />);
-    expect(screen.getByRole('link', { name: /Home/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Services/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Cart/i })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /Login/i })).toBeInTheDocument();
-  });
-});
+    renderWithProviders(
+      <StoreShell>
+        <div>Body</div>
+      </StoreShell>,
+    )
+    expect(screen.getByRole('link', { name: /^Home$/i })).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: /^Shop$/i }).length).toBeGreaterThan(0)
+    expect(screen.getAllByRole('link', { name: /^Services$/i }).length).toBeGreaterThan(0)
+    expect(screen.getByRole('link', { name: /^Cart/i })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /^Sign in$/i })).toBeInTheDocument()
+  })
+})

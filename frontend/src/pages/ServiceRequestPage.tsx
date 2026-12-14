@@ -1,48 +1,72 @@
-import { useEffect, useState } from 'react'
-import type { ChangeEvent, FormEvent } from 'react'
+import { FileText } from 'lucide-react'
 import {
-  Link,
-  useNavigate,
-  useParams,
-} from 'react-router-dom'
+  useEffect,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type ReactNode,
+} from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { toast } from 'sonner'
 
-import Navbar from '../components/Navbar'
 import {
   createServiceRequest,
   getService,
   uploadServiceRequestFile,
 } from '../api/services'
-import { useAuth } from '../context/AuthContext'
 import type { Service } from '../api/types'
+import { EmptyState, PageTitle, Surface } from '../components/store-ui'
+import { Button } from '../components/ui/button'
+import { useAuth } from '../context/AuthContext'
 import { SERVICE_DETAIL_FIELDS } from '../features/serviceDetailFields'
 
 type DetailValue = string | number | boolean
 
+const SERVICE_UPLOAD_MAX_BYTES = 10 * 1024 * 1024
+
+function Field({
+  label,
+  required,
+  hint,
+  children,
+}: {
+  label: string
+  required?: boolean
+  hint?: string
+  children: ReactNode
+}) {
+  return (
+    <label className="shop-field">
+      <span>
+        {label}
+        {required ? ' *' : ''}
+      </span>
+      {children}
+      {hint ? <span className="shop-field-hint">{hint}</span> : null}
+    </label>
+  )
+}
+
 function ServiceRequestPage() {
-  const { slug } = useParams()
+  const { slug } = useParams<{ slug: string }>()
   const navigate = useNavigate()
   const { user, token } = useAuth()
 
   const [service, setService] = useState<Service | null>(null)
-
-  const [customerName, setCustomerName] = useState(
-    user?.full_name ?? '',
-  )
-  const [phone, setPhone] = useState('')
-  const [email, setEmail] = useState(
-    user?.email ?? '',
-  )
-  const [requirements, setRequirements] = useState('')
-  const [website, setWebsite] = useState('')
-  const [desiredCompletionTime, setDesiredCompletionTime] =
-    useState('')
-
-  const [detailValues, setDetailValues] = useState<
-    Record<string, DetailValue>
-  >({})
-  const [selectedFile, setSelectedFile] = useState<File | null>(
+  const [customerNameInput, setCustomerNameInput] = useState<string | null>(
     null,
   )
+  const [phone, setPhone] = useState('')
+  const [emailInput, setEmailInput] = useState<string | null>(null)
+  const customerName = customerNameInput ?? user?.full_name ?? ''
+  const email = emailInput ?? user?.email ?? ''
+  const [requirements, setRequirements] = useState('')
+  const [website, setWebsite] = useState('')
+  const [desiredCompletionTime, setDesiredCompletionTime] = useState('')
+  const [detailValues, setDetailValues] = useState<Record<string, DetailValue>>(
+    {},
+  )
+  const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState('')
@@ -67,28 +91,17 @@ function ServiceRequestPage() {
       try {
         const data = await getService(slug)
         setService(data)
-
-        if (!customerName && user?.full_name) {
-          setCustomerName(user.full_name)
-        }
-
-        if (!email && user?.email) {
-          setEmail(user.email)
-        }
       } catch (err) {
         setError(
-          err instanceof Error
-            ? err.message
-            : 'Unable to load service',
+          err instanceof Error ? err.message : 'Unable to load service',
         )
       } finally {
         setLoading(false)
       }
     }
 
-    loadService()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slug, user])
+    void loadService()
+  }, [slug])
 
   function setDetailValue(name: string, value: DetailValue) {
     setDetailValues((previous) => ({
@@ -114,7 +127,7 @@ function ServiceRequestPage() {
         value === '' ||
         (field.type === 'number' && Number.isNaN(Number(value)))
       ) {
-        return `Please fill in "${field.label}".`
+        return `Please fill in “${field.label}”.`
       }
     }
 
@@ -133,20 +146,22 @@ function ServiceRequestPage() {
     for (const field of detailFields) {
       const raw = detailValues[field.name]
 
+      if (field.type === 'checkbox') {
+        payload[field.name] = Boolean(raw)
+        continue
+      }
+
       if (raw === undefined || raw === '') {
         continue
       }
 
-      payload[field.name] =
-        field.type === 'number' ? Number(raw) : raw
+      payload[field.name] = field.type === 'number' ? Number(raw) : raw
     }
 
     return payload
   }
 
-  function handleFileChange(
-    event: ChangeEvent<HTMLInputElement>,
-  ) {
+  function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0] ?? null
 
     if (!file) {
@@ -154,24 +169,18 @@ function ServiceRequestPage() {
       return
     }
 
-    const allowedTypes = [
-      'application/pdf',
-      'image/jpeg',
-      'image/png',
-    ]
+    const allowedTypes = ['application/pdf', 'image/jpeg', 'image/png']
 
     if (!allowedTypes.includes(file.type)) {
       setSelectedFile(null)
-      setError('Please upload a PDF, JPEG, or PNG file.')
+      setError('Choose a PDF, JPEG, or PNG file.')
       event.target.value = ''
       return
     }
 
-    const maxSize = 10 * 1024 * 1024
-
-    if (file.size > maxSize) {
+    if (file.size > SERVICE_UPLOAD_MAX_BYTES) {
       setSelectedFile(null)
-      setError('File size must not exceed 10 MB.')
+      setError('Files must be 10 MB or smaller.')
       event.target.value = ''
       return
     }
@@ -180,39 +189,26 @@ function ServiceRequestPage() {
     setSelectedFile(file)
   }
 
-  async function handleSubmit(
-    event: FormEvent<HTMLFormElement>,
-  ) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
     if (!service) {
       return
     }
 
-    if (!customerName.trim()) {
-      setError('Please enter your name.')
-      return
-    }
-
-    if (!phone.trim()) {
-      setError('Please enter your phone number.')
-      return
-    }
-
-    if (!requirements.trim()) {
-      setError('Please describe what you need.')
+    if (!customerName.trim() || !phone.trim() || !requirements.trim()) {
+      setError('Name, phone, and a description are required.')
       return
     }
 
     const detailError = validateDetailFields()
-
     if (detailError) {
       setError(detailError)
       return
     }
 
     if (requiresFileUpload && !selectedFile) {
-      setError('Please select a file to upload.')
+      setError('Choose the artwork or document for this service request.')
       return
     }
 
@@ -228,8 +224,7 @@ function ServiceRequestPage() {
           phone: phone.trim(),
           email: email.trim() || undefined,
           requirements: requirements.trim(),
-          desired_completion_time:
-            desiredCompletionTime || undefined,
+          desired_completion_time: desiredCompletionTime || undefined,
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           service_details: buildServiceDetailsPayload() as any,
         },
@@ -237,11 +232,19 @@ function ServiceRequestPage() {
       )
 
       if (requiresFileUpload && selectedFile) {
-        await uploadServiceRequestFile(
-          request.id,
-          selectedFile,
-          token ?? undefined,
-        )
+        try {
+          await uploadServiceRequestFile(
+            request.id,
+            selectedFile,
+            token ?? undefined,
+          )
+        } catch {
+          toast.error('Request saved; file upload needs attention.')
+          setError(
+            'Your request was saved, but the file could not be attached. Please contact the shop with your request number.',
+          )
+          return
+        }
       }
 
       navigate(`/services/request-success/${request.id}`, {
@@ -251,9 +254,7 @@ function ServiceRequestPage() {
       })
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to submit service request',
+        err instanceof Error ? err.message : 'Unable to submit your request.',
       )
     } finally {
       setSubmitting(false)
@@ -262,41 +263,20 @@ function ServiceRequestPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <Navbar />
-
-        <main className="mx-auto max-w-4xl px-6 py-12">
-          <p className="text-gray-500">
-            Loading service...
-          </p>
-        </main>
+      <div className="shop-page shop-page-narrow">
+        <div className="shop-loading">Loading service…</div>
       </div>
     )
   }
 
   if (error && !service) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <Navbar />
-
-        <main className="mx-auto max-w-2xl px-6 py-16">
-          <div className="rounded-xl border bg-white p-10 text-center shadow-sm">
-            <h1 className="text-2xl font-bold">
-              Service not found
-            </h1>
-
-            <p className="mt-2 text-gray-500">
-              {error}
-            </p>
-
-            <Link
-              to="/services"
-              className="mt-6 inline-block rounded-lg bg-gray-900 px-6 py-3 font-semibold text-white"
-            >
-              Back to Services
-            </Link>
-          </div>
-        </main>
+      <div className="shop-page">
+        <EmptyState
+          title="Service not found"
+          description={error || 'This service is not currently listed.'}
+          action={{ label: 'Browse services', to: '/services' }}
+        />
       </div>
     )
   }
@@ -306,328 +286,190 @@ function ServiceRequestPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900">
-      <Navbar />
+    <div className="shop-page shop-page-narrow">
+      <Link className="shop-text-link" to={`/services/${service.slug}`}>
+        ← Back to service
+      </Link>
 
-      <main className="mx-auto max-w-3xl px-6 py-12">
-        <Link
-          to={`/services/${service.slug}`}
-          className="font-medium text-blue-600 hover:text-blue-700"
-        >
-          ← Back to Service
-        </Link>
+      <section className="shop-section">
+        <PageTitle
+          eyebrow="Service request"
+          title={`Request ${service.name}`}
+          description="Share what you need. Staff will review the details and contact you with pricing or next steps."
+        />
 
-        <div className="mt-8 rounded-xl border bg-white p-8 shadow-sm">
-          <h1 className="text-3xl font-bold">
-            Request {service.name}
-          </h1>
-
-          <p className="mt-2 text-gray-500">
-            Tell us what you need and our staff will review
-            your request.
-          </p>
-
-          {service.instructions && (
-            <div className="mt-6 rounded-lg bg-gray-50 p-5">
-              <h2 className="font-bold">
-                What you need to provide
-              </h2>
-
-              <p className="mt-2 whitespace-pre-line text-sm text-gray-600">
-                {service.instructions}
-              </p>
-            </div>
-          )}
-
-          {error && (
-            <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
-              {error}
-            </div>
-          )}
+        <Surface>
+          {service.instructions ? (
+            <div className="shop-disclaimer">{service.instructions}</div>
+          ) : null}
 
           <form
+            className="shop-form-stack shop-section"
             onSubmit={handleSubmit}
-            className="mt-8 space-y-6"
           >
-            <input
-              type="text"
-              name="website"
-              autoComplete="off"
-              tabIndex={-1}
-              aria-hidden="true"
-              style={{ position: 'absolute', left: '-9999px' }}
-              value={website}
-              onChange={(event) =>
-                setWebsite(event.target.value)
-              }
-            />
-
-            <div>
-              <label
-                htmlFor="customer-name"
-                className="block text-sm font-semibold"
-              >
-                Name
-              </label>
-
+            <label className="shop-honeypot" aria-hidden="true">
+              Website
               <input
-                id="customer-name"
-                type="text"
-                value={customerName}
-                onChange={(event) =>
-                  setCustomerName(event.target.value)
-                }
-                maxLength={150}
-                required
-                className="mt-2 w-full rounded-lg border px-4 py-3 outline-none focus:border-blue-500"
-                placeholder="Your name"
+                name="website"
+                tabIndex={-1}
+                autoComplete="off"
+                value={website}
+                onChange={(event) => setWebsite(event.target.value)}
               />
-            </div>
+            </label>
 
-            <div>
-              <label
-                htmlFor="phone"
-                className="block text-sm font-semibold"
-              >
-                Phone
-              </label>
+            <div className="shop-form-grid">
+              <Field label="Name" required>
+                <input
+                  className="shop-input"
+                  autoComplete="name"
+                  maxLength={150}
+                  value={customerName}
+                  onChange={(event) => setCustomerNameInput(event.target.value)}
+                  required
+                />
+              </Field>
 
-              <input
-                id="phone"
-                type="tel"
-                value={phone}
-                onChange={(event) =>
-                  setPhone(event.target.value)
-                }
-                maxLength={30}
-                required
-                className="mt-2 w-full rounded-lg border px-4 py-3 outline-none focus:border-blue-500"
-                placeholder="9876543210"
-              />
-            </div>
+              <Field label="Phone" required>
+                <input
+                  className="shop-input"
+                  type="tel"
+                  autoComplete="tel"
+                  maxLength={30}
+                  value={phone}
+                  onChange={(event) => setPhone(event.target.value)}
+                  required
+                />
+              </Field>
 
-            <div>
-              <label
-                htmlFor="email"
-                className="block text-sm font-semibold"
-              >
-                Email <span className="font-normal text-gray-500">(optional)</span>
-              </label>
+              <Field label="Email" hint="Optional">
+                <input
+                  className="shop-input"
+                  type="email"
+                  autoComplete="email"
+                  maxLength={255}
+                  value={email}
+                  onChange={(event) => setEmailInput(event.target.value)}
+                />
+              </Field>
 
-              <input
-                id="email"
-                type="email"
-                value={email}
-                onChange={(event) =>
-                  setEmail(event.target.value)
-                }
-                maxLength={255}
-                className="mt-2 w-full rounded-lg border px-4 py-3 outline-none focus:border-blue-500"
-                placeholder="you@example.com"
-              />
-            </div>
-
-            {detailFields && detailFields.length > 0 && (
-              <div className="space-y-6 rounded-lg border border-blue-100 bg-blue-50/40 p-5">
-                <h2 className="font-bold">
-                  Service details
-                </h2>
-
-                {detailFields.map((field) => {
-                  if (field.type === 'checkbox') {
-                    return (
-                      <label
-                        key={field.name}
-                        className="flex items-center gap-3 text-sm font-medium"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={
-                            Boolean(detailValues[field.name])
-                          }
-                          onChange={(event) =>
-                            setDetailValue(
-                              field.name,
-                              event.target.checked,
-                            )
-                          }
-                          className="h-4 w-4"
-                        />
-
-                        {field.label}
-                      </label>
-                    )
+              <Field label="Preferred completion time" hint="Optional">
+                <input
+                  className="shop-input"
+                  type="datetime-local"
+                  value={desiredCompletionTime}
+                  onChange={(event) =>
+                    setDesiredCompletionTime(event.target.value)
                   }
+                />
+              </Field>
+            </div>
 
-                  if (field.type === 'select') {
-                    return (
-                      <div key={field.name}>
-                        <label
-                          htmlFor={field.name}
-                          className="block text-sm font-semibold"
-                        >
+            {detailFields && detailFields.length > 0 ? (
+              <div className="shop-panel-soft shop-form-stack">
+                <h2>Service details</h2>
+                <div className="shop-form-grid">
+                  {detailFields.map((field) => (
+                    <Field
+                      key={field.name}
+                      label={field.label}
+                      required={field.required}
+                    >
+                      {field.type === 'checkbox' ? (
+                        <span className="shop-inline-meta">
+                          <input
+                            type="checkbox"
+                            checked={Boolean(detailValues[field.name])}
+                            onChange={(event) =>
+                              setDetailValue(field.name, event.target.checked)
+                            }
+                          />
                           {field.label}
-                        </label>
-
+                        </span>
+                      ) : field.type === 'select' ? (
                         <select
-                          id={field.name}
-                          value={
-                            (detailValues[field.name] as string) ?? ''
-                          }
-                          onChange={(event) =>
-                            setDetailValue(
-                              field.name,
-                              event.target.value,
-                            )
-                          }
+                          className="shop-select"
                           required={field.required}
-                          className="mt-2 w-full rounded-lg border bg-white px-4 py-3 outline-none focus:border-blue-500"
+                          value={String(detailValues[field.name] ?? '')}
+                          onChange={(event) =>
+                            setDetailValue(field.name, event.target.value)
+                          }
                         >
-                          <option value="" disabled>
-                            Select {field.label.toLowerCase()}
-                          </option>
-
+                          <option value="">Select</option>
                           {field.options?.map((option) => (
-                            <option
-                              key={option.value}
-                              value={option.value}
-                            >
+                            <option key={option.value} value={option.value}>
                               {option.label}
                             </option>
                           ))}
                         </select>
-                      </div>
-                    )
-                  }
-
-                  return (
-                    <div key={field.name}>
-                      <label
-                        htmlFor={field.name}
-                        className="block text-sm font-semibold"
-                      >
-                        {field.label}
-                      </label>
-
-                      <input
-                        id={field.name}
-                        type={
-                          field.type === 'number' ? 'number' : 'text'
-                        }
-                        min={field.min}
-                        value={
-                          (detailValues[field.name] as
-                            | string
-                            | number) ?? ''
-                        }
-                        onChange={(event) =>
-                          setDetailValue(
-                            field.name,
-                            field.type === 'number'
-                              ? event.target.value === ''
-                                ? ''
-                                : Number(event.target.value)
-                              : event.target.value,
-                          )
-                        }
-                        required={field.required}
-                        className="mt-2 w-full rounded-lg border px-4 py-3 outline-none focus:border-blue-500"
-                      />
-                    </div>
-                  )
-                })}
-
-                {requiresFileUpload && (
-                  <div className="rounded-lg border border-gray-200 bg-gray-50 p-5">
-                    <label
-                      htmlFor="service-file"
-                      className="block text-sm font-semibold"
-                    >
-                      {service.flow_type === 'tshirt'
-                        ? 'Artwork'
-                        : 'Document'}
-                    </label>
-
-                    <p className="mt-1 text-sm text-gray-500">
-                      Upload a PDF, JPEG, or PNG file. Maximum size: 10 MB.
-                    </p>
-
-                    <input
-                      id="service-file"
-                      type="file"
-                      accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
-                      onChange={handleFileChange}
-                      required
-                      className="mt-3 block w-full rounded-lg border bg-white px-4 py-3 text-sm"
-                    />
-
-                    {selectedFile && (
-                      <p className="mt-2 text-sm text-gray-600">
-                        Selected: {selectedFile.name}
-                      </p>
-                    )}
-                  </div>
-                )}
+                      ) : (
+                        <input
+                          className="shop-input"
+                          type={field.type === 'number' ? 'number' : 'text'}
+                          min={field.min}
+                          required={field.required}
+                          value={String(detailValues[field.name] ?? '')}
+                          onChange={(event) =>
+                            setDetailValue(field.name, event.target.value)
+                          }
+                        />
+                      )}
+                    </Field>
+                  ))}
+                </div>
               </div>
-            )}
+            ) : null}
 
-            <div>
-              <label
-                htmlFor="requirements"
-                className="block text-sm font-semibold"
-              >
-                Anything else we should know?
-              </label>
-
+            <Field label="Tell us what you need" required>
               <textarea
-                id="requirements"
-                value={requirements}
-                onChange={(event) =>
-                  setRequirements(event.target.value)
-                }
-                required
+                className="shop-textarea"
                 rows={4}
-                className="mt-2 w-full rounded-lg border px-4 py-3 outline-none focus:border-blue-500"
-                placeholder="Any additional notes for our staff..."
+                maxLength={10000}
+                value={requirements}
+                onChange={(event) => setRequirements(event.target.value)}
+                required
               />
-            </div>
+            </Field>
 
-            <div>
-              <label
-                htmlFor="completion-time"
-                className="block text-sm font-semibold"
+            {requiresFileUpload ? (
+              <Field
+                label="Artwork or document"
+                hint="PDF, JPEG, or PNG · up to 10 MB"
+                required
               >
-                Desired completion time{' '}
-                <span className="font-normal text-gray-500">
-                  (optional)
-                </span>
-              </label>
+                <input
+                  className="shop-input"
+                  type="file"
+                  accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
+                  onChange={handleFileChange}
+                  required
+                />
+                {selectedFile ? (
+                  <span className="shop-inline-meta">
+                    <FileText size={16} aria-hidden="true" />
+                    {selectedFile.name}
+                  </span>
+                ) : null}
+              </Field>
+            ) : null}
 
-              <input
-                id="completion-time"
-                type="datetime-local"
-                value={desiredCompletionTime}
-                onChange={(event) =>
-                  setDesiredCompletionTime(
-                    event.target.value,
-                  )
-                }
-                className="mt-2 w-full rounded-lg border px-4 py-3 outline-none focus:border-blue-500"
-              />
-            </div>
+            {error ? (
+              <div className="shop-form-error" role="alert">
+                {error}
+              </div>
+            ) : null}
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="w-full rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300"
-            >
-              {submitting
-                ? 'Submitting Request...'
-                : 'Submit Request'}
-            </button>
+            <Button type="submit" disabled={submitting}>
+              {submitting ? 'Sending request…' : 'Submit request'}
+            </Button>
+
+            <p className="shop-fine-print">
+              Your files are stored privately and can be accessed only by you
+              and authorised shop staff.
+            </p>
           </form>
-        </div>
-      </main>
+        </Surface>
+      </section>
     </div>
   )
 }

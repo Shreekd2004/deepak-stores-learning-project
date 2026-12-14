@@ -1,21 +1,20 @@
+import { Clock3 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 
 import { createOrder } from '../api/orders'
+import {
+  EmptyState,
+  PageTitle,
+  Surface,
+} from '../components/store-ui'
+import { formatRupees } from '../lib/format'
+import { Button } from '../components/ui/button'
 import { useCart } from '../context/useCart'
-
-import Navbar from '../components/Navbar'
-
 
 function CheckoutPage() {
   const navigate = useNavigate()
-
-  const {
-    items,
-    totalItems,
-    totalAmount,
-    clearCart,
-  } = useCart()
+  const { items, totalItems, totalAmount, clearCart } = useCart()
 
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
@@ -25,11 +24,8 @@ function CheckoutPage() {
   async function handlePlaceOrder() {
     if (!token) {
       navigate('/login', {
-        state: {
-          from: '/checkout',
-        },
+        state: { from: '/checkout' },
       })
-
       return
     }
 
@@ -52,16 +48,9 @@ function CheckoutPage() {
       )
 
       clearCart()
-
-      navigate(`/order-success/${order.id}`, {
-        replace: true,
-      })
+      navigate(`/order-success/${order.id}`, { replace: true })
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to place order',
-      )
+      setError(err instanceof Error ? err.message : 'Unable to place order')
     } finally {
       setLoading(false)
     }
@@ -69,174 +58,91 @@ function CheckoutPage() {
 
   if (items.length === 0) {
     return (
-      <div className="min-h-screen bg-gray-50 text-gray-900">
-        {/* Navbar */}
-        <Navbar />
-
-        <main className="mx-auto max-w-2xl px-6 py-16">
-          <div className="rounded-xl border bg-white p-12 text-center shadow-sm">
-            <div className="text-5xl">🛒</div>
-
-            <h1 className="mt-5 text-2xl font-bold">
-              Your cart is empty
-            </h1>
-
-            <p className="mt-2 text-gray-500">
-              Add some products before checking out.
-            </p>
-
-            <Link
-              to="/"
-              className="mt-6 inline-block rounded-lg bg-gray-900 px-6 py-3 font-semibold text-white hover:bg-gray-800"
-            >
-              Continue Shopping
-            </Link>
-          </div>
-        </main>
+      <div className="shop-page">
+        <EmptyState
+          title="Your cart is empty"
+          description="Add some products before checking out."
+          action={{ label: 'Browse products', to: '/catalogue' }}
+        />
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900">
-      {/* Navbar */}
-      <header className="border-b bg-white">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-          <Link
-            to="/"
-            className="text-2xl font-bold text-blue-600"
-          >
-            Deepak Stores
-          </Link>
+    <div className="shop-page">
+      <PageTitle
+        eyebrow="Pickup order"
+        title="Checkout"
+        description="Review the items in your pickup order. Shop staff confirm stock before collection."
+      />
 
-          <nav className="flex items-center gap-6">
-            <Link
-              to="/"
-              className="font-medium hover:text-blue-600"
-            >
-              Home
-            </Link>
-
-            <Link
-              to="/cart"
-              className="font-medium text-blue-600"
-            >
-              Cart ({totalItems})
-            </Link>
-          </nav>
+      {error ? (
+        <div className="shop-form-error mb-4" role="alert">
+          {error}
         </div>
-      </header>
+      ) : null}
 
-      {/* Checkout */}
-      <main className="mx-auto max-w-5xl px-6 py-12">
-        <h1 className="text-3xl font-bold">
-          Checkout
-        </h1>
-
-        <p className="mt-2 text-gray-500">
-          Review your order before placing it.
-        </p>
-
-        {error && (
-          <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
-            {error}
+      <div className="shop-content-split">
+        <Surface>
+          <h2>Order items</h2>
+          <div className="shop-form-stack shop-section">
+            {items.map((line) => (
+              <div
+                key={line.product.id}
+                className="flex items-center justify-between border-b pb-3 last:border-b-0 last:pb-0"
+              >
+                <div>
+                  <p className="font-semibold">{line.product.name}</p>
+                  <p className="shop-tiny-note">
+                    {formatRupees(line.product.price)} × {line.quantity}
+                  </p>
+                </div>
+                <strong>
+                  {formatRupees(line.product.price * line.quantity)}
+                </strong>
+              </div>
+            ))}
           </div>
-        )}
 
-        <div className="mt-10 grid gap-8 lg:grid-cols-3">
-          {/* Items */}
-          <section className="lg:col-span-2">
-            <div className="rounded-xl border bg-white shadow-sm">
-              <div className="border-b p-6">
-                <h2 className="text-xl font-bold">
-                  Order Items
-                </h2>
-              </div>
+          <div className="shop-disclaimer shop-section">
+            <Clock3 size={18} className="shrink-0" aria-hidden="true" />
+            <span>
+              Pickup only. No online payment or delivery is offered. Pay in
+              person when you collect at Deepak Stores.
+            </span>
+          </div>
+        </Surface>
 
-              <div className="divide-y">
-                {items.map((item) => (
-                  <div
-                    key={item.product.id}
-                    className="flex items-center justify-between gap-4 p-6"
-                  >
-                    <div>
-                      <h3 className="font-semibold">
-                        {item.product.name}
-                      </h3>
-
-                      <p className="mt-1 text-sm text-gray-500">
-                        ₹
-                        {(
-                          item.product.price / 100
-                        ).toFixed(2)}{' '}
-                        × {item.quantity}
-                      </p>
-                    </div>
-
-                    <p className="font-semibold">
-                      ₹
-                      {(
-                        (item.product.price *
-                          item.quantity) /
-                        100
-                      ).toFixed(2)}
-                    </p>
-                  </div>
-                ))}
-              </div>
+        <aside className="shop-surface shop-cart-summary">
+          <h2>Order summary</h2>
+          <dl className="shop-detail-list shop-section">
+            <div>
+              <dt>Items</dt>
+              <dd>{totalItems}</dd>
             </div>
-          </section>
-
-          {/* Summary */}
-          <aside className="h-fit rounded-xl border bg-white p-6 shadow-sm">
-            <h2 className="text-xl font-bold">
-              Order Summary
-            </h2>
-
-            <div className="mt-6 space-y-4">
-              <div className="flex justify-between">
-                <span className="text-gray-500">
-                  Items
-                </span>
-
-                <span>{totalItems}</span>
-              </div>
-
-              <div className="flex justify-between border-t pt-4 text-lg font-bold">
-                <span>Total</span>
-
-                <span>
-                  ₹{(totalAmount / 100).toFixed(2)}
-                </span>
-              </div>
+            <div>
+              <dt>Total</dt>
+              <dd>{formatRupees(totalAmount)}</dd>
             </div>
+          </dl>
 
-            <button
-              type="button"
-              onClick={handlePlaceOrder}
-              disabled={loading}
-              className="mt-6 w-full rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300"
-            >
-              {loading
-                ? 'Placing Order...'
-                : 'Place Order'}
-            </button>
+          <Button
+            className="w-full shop-section"
+            disabled={loading}
+            onClick={() => void handlePlaceOrder()}
+          >
+            {loading ? 'Placing order…' : 'Place Order'}
+          </Button>
 
-            <Link
-              to="/cart"
-              className="mt-3 block text-center text-sm font-medium text-gray-600 hover:text-gray-900"
-            >
-              Back to Cart
-            </Link>
-          </aside>
-        </div>
-      </main>
+          <Button asChild variant="outline" className="w-full mt-2">
+            <Link to="/cart">Back to Cart</Link>
+          </Button>
 
-      <footer className="mt-16 border-t bg-white">
-        <div className="mx-auto max-w-7xl px-6 py-8 text-center text-sm text-gray-500">
-          © 2026 Deepak Stores. All rights reserved.
-        </div>
-      </footer>
+          <p className="shop-fine-print mt-4">
+            Payment is made at the shop after staff confirm your order.
+          </p>
+        </aside>
+      </div>
     </div>
   )
 }

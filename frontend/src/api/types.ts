@@ -56,6 +56,23 @@ export interface DashboardStats {
   low_stock_threshold: number
 }
 
+export interface AuditLog {
+  id: number
+  actor_user_id: number | null
+  action: string
+  entity_type: string
+  entity_id: number | null
+  details: string | null
+  created_at: string
+}
+
+export interface AuditLogListResponse {
+  items: AuditLog[]
+  page: number
+  page_size: number
+  total: number
+}
+
 export interface ProductListResponse {
   items: Product[]
   page: number
@@ -78,7 +95,7 @@ export interface Order {
   status: string
   total_amount: number
   items: OrderItem[]
-  created_at: string
+  created_at?: string
 }
 
 export interface Service {
@@ -176,11 +193,7 @@ export type EnquiryServiceType =
   | 'bank_account_assistance'
   | 'life_insurance_assistance'
 
-export type EnquiryStatus =
-  | 'new'
-  | 'contacted'
-  | 'resolved'
-  | 'closed'
+export type EnquiryStatus = 'new' | 'contacted' | 'resolved' | 'closed'
 
 export interface EnquiryCreate {
   service_type: EnquiryServiceType

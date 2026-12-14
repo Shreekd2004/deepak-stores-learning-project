@@ -1,14 +1,26 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type FormEvent,
+} from 'react'
+import { toast } from 'sonner'
 
-import Navbar from '../components/Navbar'
 import {
   createUser,
-  deleteUser,
   getUsers,
   updateUser,
 } from '../api/auth'
-import { useAuth } from '../context/AuthContext'
 import type { User } from '../api/types'
+import { AdminNavigation } from '../components/AdminNav'
+import {
+  EmptyState,
+  PageTitle,
+  StatusPill,
+  Surface,
+} from '../components/store-ui'
+import { Button } from '../components/ui/button'
+import { useAuth } from '../context/AuthContext'
 
 interface FormState {
   email: string
@@ -26,12 +38,19 @@ const EMPTY_FORM: FormState = {
   is_active: true,
 }
 
+function displayDate(value: string): string {
+  return new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(
+    new Date(value),
+  )
+}
+
 function AdminUsersPage() {
-  const { token, loading: authLoading } = useAuth()
+  const { user: currentUser, token, loading: authLoading } = useAuth()
 
   const [users, setUsers] = useState<User[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
 
   const [editingId, setEditingId] = useState<number | null>(null)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
@@ -39,7 +58,9 @@ function AdminUsersPage() {
 
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState('')
-  const [activeFilter, setActiveFilter] = useState<'all' | 'true' | 'false'>('all')
+  const [activeFilter, setActiveFilter] = useState<'all' | 'true' | 'false'>(
+    'all',
+  )
   const [page, setPage] = useState(1)
   const [totalPages, setTotalPages] = useState(0)
   const [total, setTotal] = useState(0)
@@ -47,6 +68,10 @@ function AdminUsersPage() {
   const PAGE_SIZE = 20
 
   const loadUsers = useCallback(async () => {
+    if (!token) {
+      setLoading(false)
+      return
+    }
     try {
       const data = await getUsers(
         {
@@ -54,48 +79,38 @@ function AdminUsersPage() {
           page_size: PAGE_SIZE,
           search: search || undefined,
           role: roleFilter || undefined,
-          is_active: activeFilter === 'all' ? undefined : activeFilter === 'true',
+          is_active:
+            activeFilter === 'all' ? undefined : activeFilter === 'true',
         },
-        token as string,
+        token,
       )
-
       setUsers(data.items)
       setTotal(data.total)
       setTotalPages(data.total_pages)
       setError('')
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to load users',
-      )
+      setError(err instanceof Error ? err.message : 'Unable to load users')
     } finally {
       setLoading(false)
     }
   }, [page, search, roleFilter, activeFilter, token])
 
   useEffect(() => {
-    if (authLoading) {
-      return
-    }
-
+    if (authLoading) return
     const timeoutId = window.setTimeout(() => {
       void loadUsers()
     }, 0)
-
-    return () => {
-      window.clearTimeout(timeoutId)
-    }
+    return () => window.clearTimeout(timeoutId)
   }, [authLoading, loadUsers])
 
-  function startEdit(user: User) {
-    setEditingId(user.id)
+  function startEdit(target: User) {
+    setEditingId(target.id)
     setForm({
-      email: user.email,
+      email: target.email,
       password: '',
-      full_name: user.full_name,
-      role: user.role as 'customer' | 'staff' | 'admin',
-      is_active: user.is_active,
+      full_name: target.full_name,
+      role: target.role as 'customer' | 'staff' | 'admin',
+      is_active: target.is_active,
     })
   }
 
@@ -104,170 +119,167 @@ function AdminUsersPage() {
     setForm(EMPTY_FORM)
   }
 
-  async function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-
-    if (!token) {
-      return
-    }
+    if (!token) return
 
     try {
       setSaving(true)
       setError('')
-
-      const payload = {
-        email: form.email.trim(),
-        full_name: form.full_name.trim(),
-        role: form.role,
-        is_active: form.is_active,
-      }
+      setMessage('')
 
       if (editingId === null) {
-        if (!form.password) {
-          setError('Password is required for new users')
+        if (!form.password || form.password.length < 8) {
+          setError('Password of at least 8 characters is required.')
           return
         }
-        await createUser({ ...payload, password: form.password }, token)
+        const created = await createUser(
+          {
+            email: form.email.trim(),
+            full_name: form.full_name.trim(),
+            role: form.role,
+            password: form.password,
+          },
+          token,
+        )
+        setMessage(`Account created for ${created.email}.`)
+        toast.success(`Created ${created.role} account`)
       } else {
-        await updateUser(editingId, payload, token)
+        await updateUser(
+          editingId,
+          {
+            email: form.email.trim(),
+            full_name: form.full_name.trim(),
+            role: form.role,
+            is_active: form.is_active,
+          },
+          token,
+        )
+        setMessage(`Updated ${form.email.trim()}.`)
+        toast.success('User updated')
       }
 
       resetForm()
       await loadUsers()
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to save user',
-      )
+      setError(err instanceof Error ? err.message : 'Unable to save user')
     } finally {
       setSaving(false)
     }
   }
 
-  async function handleDelete(user: User) {
-    if (!token) {
-      return
-    }
-
-    if (
-      !window.confirm(
-        `Deactivate user "${user.email}"? This cannot be undone.`,
-      )
-    ) {
-      return
-    }
-
+  async function changeRole(
+    userId: number,
+    newRole: 'customer' | 'staff' | 'admin',
+  ) {
+    if (!token) return
     try {
       setError('')
-
-      await deleteUser(user.id, token)
+      await updateUser(userId, { role: newRole }, token)
       await loadUsers()
+      toast.success('Role updated')
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to delete user',
-      )
+      setError(err instanceof Error ? err.message : 'Unable to update role')
     }
   }
 
-  function handleSearch(event: FormEvent) {
-    event.preventDefault()
-    setPage(1)
+  async function toggleActive(target: User) {
+    if (!token) return
+    try {
+      setError('')
+      await updateUser(target.id, { is_active: !target.is_active }, token)
+      await loadUsers()
+      toast.success(
+        target.is_active ? 'Account deactivated' : 'Account activated',
+      )
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Unable to update account.',
+      )
+    }
   }
 
   if (authLoading || loading) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <Navbar />
-
-        <main className="mx-auto max-w-7xl px-6 py-12">
-          <p className="text-gray-500">Loading users...</p>
-        </main>
+      <div className="shop-page">
+        <div className="shop-loading">Loading users…</div>
       </div>
     )
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900">
-      <Navbar />
+    <div className="shop-page">
+      <PageTitle
+        eyebrow="Admin"
+        title="Manage users"
+        description="Create staff or customer accounts, assign shop roles, and activate or deactivate accounts."
+      />
 
-      <main className="mx-auto max-w-7xl px-6 py-10">
-        <h1 className="text-3xl font-bold">Manage Users</h1>
+      <AdminNavigation />
 
-        <p className="mt-2 text-gray-500">
-          Create, edit, and manage user accounts and roles.
-        </p>
+      {error ? (
+        <div className="shop-form-error mb-4" role="alert">
+          {error}
+        </div>
+      ) : null}
 
-        {error && (
-          <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
-            {error}
-          </div>
-        )}
+      {message ? (
+        <div className="shop-form-success mb-4" role="status">
+          {message}
+        </div>
+      ) : null}
 
-        <form
-          onSubmit={handleSubmit}
-          className="mt-8 space-y-4 rounded-xl border bg-white p-6 shadow-sm"
-        >
-          <h2 className="text-xl font-semibold">
-            {editingId === null ? 'Add User' : 'Edit User'}
-          </h2>
-
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            <div>
-              <label
-                htmlFor="user-email"
-                className="block text-sm font-medium"
-              >
-                Email
-              </label>
-              <input
-                id="user-email"
-                type="email"
-                required
-                value={form.email}
-                onChange={(event) =>
-                  setForm({ ...form, email: event.target.value })
-                }
-                className="mt-1 w-full rounded-lg border px-4 py-2"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="user-full-name"
-                className="block text-sm font-medium"
-              >
-                Full Name
-              </label>
+      <Surface>
+        <h2>{editingId === null ? 'Add user / staff account' : 'Edit user'}</h2>
+        <form className="shop-form-stack shop-section" onSubmit={handleSubmit}>
+          <div className="shop-form-grid">
+            <div className="shop-field">
+              <label htmlFor="user-full-name">Full name</label>
               <input
                 id="user-full-name"
-                type="text"
+                className="shop-input"
                 required
+                maxLength={150}
                 value={form.full_name}
                 onChange={(event) =>
-                  setForm({ ...form, full_name: event.target.value })
+                  setForm((current) => ({
+                    ...current,
+                    full_name: event.target.value,
+                  }))
                 }
-                className="mt-1 w-full rounded-lg border px-4 py-2"
               />
             </div>
 
-            <div>
-              <label
-                htmlFor="user-role"
-                className="block text-sm font-medium"
-              >
-                Role
-              </label>
+            <div className="shop-field">
+              <label htmlFor="user-email">Email</label>
+              <input
+                id="user-email"
+                className="shop-input"
+                type="email"
+                required
+                maxLength={255}
+                value={form.email}
+                onChange={(event) =>
+                  setForm((current) => ({
+                    ...current,
+                    email: event.target.value,
+                  }))
+                }
+              />
+            </div>
+
+            <div className="shop-field">
+              <label htmlFor="user-role">Role</label>
               <select
                 id="user-role"
-                required
+                className="shop-select"
                 value={form.role}
                 onChange={(event) =>
-                  setForm({ ...form, role: event.target.value as FormState['role'] })
+                  setForm((current) => ({
+                    ...current,
+                    role: event.target.value as FormState['role'],
+                  }))
                 }
-                className="mt-1 w-full rounded-lg border px-4 py-2"
               >
                 <option value="customer">Customer</option>
                 <option value="staff">Staff</option>
@@ -275,218 +287,216 @@ function AdminUsersPage() {
               </select>
             </div>
 
-            <div>
-              <label
-                htmlFor="user-password"
-                className="block text-sm font-medium"
-              >
-                {editingId === null ? 'Password' : 'Password (leave blank to keep current)'}
-              </label>
-              <input
-                id="user-password"
-                type="password"
-                required={editingId === null}
-                value={form.password}
-                onChange={(event) =>
-                  setForm({ ...form, password: event.target.value })
-                }
-                className="mt-1 w-full rounded-lg border px-4 py-2"
-                minLength={8}
-              />
-            </div>
-
-            <div className="sm:col-span-2 lg:col-span-4">
-              <label className="flex items-center gap-2 cursor-pointer">
+            {editingId === null ? (
+              <div className="shop-field">
+                <label htmlFor="user-password">Password</label>
+                <input
+                  id="user-password"
+                  className="shop-input"
+                  type="password"
+                  required
+                  minLength={8}
+                  value={form.password}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      password: event.target.value,
+                    }))
+                  }
+                />
+                <span className="shop-field-hint">At least 8 characters.</span>
+              </div>
+            ) : (
+              <label className="shop-inline-meta self-end pb-2">
                 <input
                   type="checkbox"
                   checked={form.is_active}
                   onChange={(event) =>
-                    setForm({ ...form, is_active: event.target.checked })
+                    setForm((current) => ({
+                      ...current,
+                      is_active: event.target.checked,
+                    }))
                   }
-                  className="rounded border-gray-300 text-blue-600"
                 />
-                <span className="text-sm font-medium">Active</span>
+                <span>Active account</span>
               </label>
-            </div>
-          </div>
-
-          <div className="flex gap-3">
-            <button
-              type="submit"
-              disabled={saving}
-              className="rounded-lg bg-blue-600 px-6 py-2 font-semibold text-white hover:bg-blue-700 disabled:opacity-60"
-            >
-              {saving
-                ? 'Saving...'
-                : editingId === null
-                  ? 'Create User'
-                  : 'Save Changes'}
-            </button>
-
-            {editingId !== null && (
-              <button
-                type="button"
-                onClick={resetForm}
-                className="rounded-lg border px-6 py-2 font-semibold hover:bg-gray-100"
-              >
-                Cancel
-              </button>
             )}
           </div>
+
+          <div className="shop-form-actions">
+            <Button type="submit" disabled={saving}>
+              {saving
+                ? 'Saving…'
+                : editingId === null
+                  ? 'Create user'
+                  : 'Save changes'}
+            </Button>
+            {editingId !== null ? (
+              <Button type="button" variant="outline" onClick={resetForm}>
+                Cancel
+              </Button>
+            ) : null}
+          </div>
         </form>
+      </Surface>
 
-        <div className="mt-10">
-          <form onSubmit={handleSearch} className="flex flex-wrap gap-4">
-            <input
-              type="text"
-              placeholder="Search by name or email..."
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              className="flex-1 min-w-[200px] rounded-lg border px-4 py-2"
-            />
+      <section className="shop-section">
+        <div className="shop-section-title">
+          <h2>Accounts</h2>
+          <span className="shop-tiny-note">{total} accounts</span>
+        </div>
 
-            <select
-              value={roleFilter}
-              onChange={(event) => {
-                setRoleFilter(event.target.value)
-                setPage(1)
-              }}
-              className="rounded-lg border px-4 py-2"
-            >
-              <option value="">All Roles</option>
-              <option value="customer">Customer</option>
-              <option value="staff">Staff</option>
-              <option value="admin">Admin</option>
-            </select>
+        <div className="shop-search-row">
+          <input
+            className="shop-input"
+            aria-label="Search by name or email"
+            placeholder="Search by name or email"
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value)
+              setPage(1)
+            }}
+          />
+          <select
+            className="shop-select"
+            aria-label="Filter by role"
+            value={roleFilter}
+            onChange={(event) => {
+              setRoleFilter(event.target.value)
+              setPage(1)
+            }}
+          >
+            <option value="">All roles</option>
+            <option value="customer">Customer</option>
+            <option value="staff">Staff</option>
+            <option value="admin">Admin</option>
+          </select>
+          <select
+            className="shop-select"
+            aria-label="Filter by status"
+            value={activeFilter}
+            onChange={(event) => {
+              setActiveFilter(event.target.value as 'all' | 'true' | 'false')
+              setPage(1)
+            }}
+          >
+            <option value="all">All status</option>
+            <option value="true">Active</option>
+            <option value="false">Inactive</option>
+          </select>
+        </div>
 
-            <select
-              value={activeFilter}
-              onChange={(event) => {
-                setActiveFilter(event.target.value as 'all' | 'true' | 'false')
-                setPage(1)
-              }}
-              className="rounded-lg border px-4 py-2"
-            >
-              <option value="all">All Status</option>
-              <option value="true">Active</option>
-              <option value="false">Inactive</option>
-            </select>
-          </form>
-
-          <div className="mt-6 overflow-hidden rounded-xl border bg-white shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[800px] text-left">
-                <thead className="border-b bg-gray-50">
+        {users.length === 0 ? (
+          <EmptyState
+            title="No accounts found"
+            description="Customer and staff accounts will appear here."
+          />
+        ) : (
+          <>
+            <div className="shop-table-wrap">
+              <table className="shop-table">
+                <thead>
                   <tr>
-                    <th className="px-6 py-4 text-sm font-semibold">User</th>
-                    <th className="px-6 py-4 text-sm font-semibold">Role</th>
-                    <th className="px-6 py-4 text-sm font-semibold">Status</th>
-                    <th className="px-6 py-4 text-sm font-semibold">Created</th>
-                    <th className="px-6 py-4 text-sm font-semibold">Actions</th>
+                    <th>User</th>
+                    <th>Role</th>
+                    <th>Account</th>
+                    <th>Joined</th>
+                    <th>Actions</th>
                   </tr>
                 </thead>
-
-                <tbody className="divide-y">
-                  {users.length === 0 ? (
-                    <tr>
-                      <td className="px-6 py-12 text-center text-gray-500" colSpan={5}>
-                        No users found.
+                <tbody>
+                  {users.map((managed) => (
+                    <tr key={managed.id}>
+                      <td>
+                        <strong>{managed.full_name || 'No name'}</strong>
+                        <div className="shop-tiny-note">{managed.email}</div>
+                      </td>
+                      <td>
+                        <select
+                          className="shop-select"
+                          aria-label={`Role for ${managed.email}`}
+                          value={
+                            managed.role as 'customer' | 'staff' | 'admin'
+                          }
+                          disabled={managed.id === currentUser?.id}
+                          onChange={(event) =>
+                            void changeRole(
+                              managed.id,
+                              event.target.value as
+                                | 'customer'
+                                | 'staff'
+                                | 'admin',
+                            )
+                          }
+                        >
+                          <option value="customer">Customer</option>
+                          <option value="staff">Staff</option>
+                          <option value="admin">Admin</option>
+                        </select>
+                      </td>
+                      <td>
+                        <StatusPill
+                          tone={managed.is_active ? 'good' : 'neutral'}
+                        >
+                          {managed.is_active ? 'Active' : 'Inactive'}
+                        </StatusPill>
+                      </td>
+                      <td>{displayDate(managed.created_at)}</td>
+                      <td>
+                        <div className="shop-actions-cell">
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => startEdit(managed)}
+                          >
+                            Edit
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={managed.id === currentUser?.id}
+                            onClick={() => void toggleActive(managed)}
+                          >
+                            {managed.is_active ? 'Deactivate' : 'Activate'}
+                          </Button>
+                        </div>
                       </td>
                     </tr>
-                  ) : (
-                    users.map((user) => (
-                      <tr key={user.id}>
-                        <td className="px-6 py-4">
-                          <div className="font-semibold">{user.email}</div>
-                          <div className="text-sm text-gray-500">{user.full_name}</div>
-                          <div className="text-xs text-gray-400">ID: {user.id}</div>
-                        </td>
-
-                        <td className="px-6 py-4">
-                          <span
-                            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                              user.role === 'admin'
-                                ? 'bg-purple-100 text-purple-800'
-                                : user.role === 'staff'
-                                  ? 'bg-blue-100 text-blue-800'
-                                  : 'bg-gray-100 text-gray-800'
-                            }`}
-                          >
-                            {user.role}
-                          </span>
-                        </td>
-
-                        <td className="px-6 py-4">
-                          <span
-                            className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                              user.is_active
-                                ? 'bg-green-100 text-green-800'
-                                : 'bg-gray-100 text-gray-500'
-                            }`}
-                          >
-                            {user.is_active ? 'Active' : 'Inactive'}
-                          </span>
-                        </td>
-
-                        <td className="px-6 py-4 text-sm text-gray-500">
-                          {new Date(user.created_at).toLocaleDateString()}
-                        </td>
-
-                        <td className="px-6 py-4">
-                          <div className="flex flex-wrap gap-3 text-sm font-medium">
-                            <button
-                              type="button"
-                              onClick={() => startEdit(user)}
-                              className="text-blue-600 hover:text-blue-800"
-                            >
-                              Edit
-                            </button>
-
-                            <button
-                              type="button"
-                              onClick={() => handleDelete(user)}
-                              className="text-red-600 hover:text-red-800"
-                              disabled={user.id === parseInt(localStorage.getItem('user_id') || '0')}
-                            >
-                              Deactivate
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))
-                  )}
+                  ))}
                 </tbody>
               </table>
             </div>
 
-            {totalPages > 1 && (
-              <div className="border-t bg-gray-50 px-6 py-4 flex items-center justify-between">
-                <p className="text-sm text-gray-500">
-                  Page {page} of {totalPages} ({total} total)
-                </p>
-                <div className="flex gap-2">
-                  <button
-                    type="button"
+            {totalPages > 1 ? (
+              <div className="shop-section flex items-center justify-between">
+                <span className="shop-tiny-note">
+                  Page {page} of {totalPages}
+                </span>
+                <div className="shop-inline-actions">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={page <= 1}
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
-                    disabled={page === 1}
-                    className="rounded-lg border px-4 py-2 text-sm hover:bg-gray-100 disabled:opacity-50"
                   >
                     Previous
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                    disabled={page === totalPages}
-                    className="rounded-lg border px-4 py-2 text-sm hover:bg-gray-100 disabled:opacity-50"
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={page >= totalPages}
+                    onClick={() =>
+                      setPage((p) => Math.min(totalPages, p + 1))
+                    }
                   >
                     Next
-                  </button>
+                  </Button>
                 </div>
               </div>
-            )}
-          </div>
-        </div>
-      </main>
+            ) : null}
+          </>
+        )}
+      </section>
     </div>
   )
 }

@@ -1,13 +1,23 @@
+import { Save } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, Navigate } from 'react-router-dom'
+import { Navigate } from 'react-router-dom'
+import { toast } from 'sonner'
 
-import Navbar from '../components/Navbar'
 import {
   getAllServiceRequests,
+  getServices,
   updateServiceRequest,
 } from '../api/services'
+import type { Service, ServiceRequest } from '../api/types'
+import { StaffNavigation } from '../components/AdminNav'
+import {
+  EmptyState,
+  PageTitle,
+  StatusPill,
+} from '../components/store-ui'
+import { formatStatusLabel, statusTone } from '../lib/format'
+import { Button } from '../components/ui/button'
 import { useAuth } from '../context/AuthContext'
-import type { ServiceRequest } from '../api/types'
 
 const REQUEST_STATUSES = [
   'submitted',
@@ -19,25 +29,152 @@ const REQUEST_STATUSES = [
   'cancelled',
 ]
 
-function formatStatus(status: string) {
-  return status
-    .split('_')
-    .map(
-      (word) =>
-        word.charAt(0).toUpperCase() + word.slice(1),
-    )
-    .join(' ')
+function displayDate(value: string): string {
+  return new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium' }).format(
+    new Date(value),
+  )
+}
+
+function RequestWorkCard({
+  request,
+  serviceName,
+  updating,
+  onSave,
+}: {
+  request: ServiceRequest
+  serviceName: string
+  updating: boolean
+  onSave: (
+    request: ServiceRequest,
+    status: string,
+    quote: string,
+    notes: string,
+  ) => Promise<void>
+}) {
+  const [status, setStatus] = useState(request.status)
+  const [quote, setQuote] = useState(
+    request.quoted_amount === null
+      ? ''
+      : (request.quoted_amount / 100).toFixed(2),
+  )
+  const [notes, setNotes] = useState(request.staff_notes ?? '')
+
+  return (
+    <article className="shop-surface">
+      <div className="shop-section-title">
+        <div>
+          <p className="shop-tiny-note">
+            Request #{request.id} · {displayDate(request.created_at)}
+          </p>
+          <h2>{serviceName}</h2>
+        </div>
+        <StatusPill tone={statusTone(request.status)}>
+          {formatStatusLabel(request.status)}
+        </StatusPill>
+      </div>
+
+      <div className="shop-form-grid">
+        <div>
+          <h3 className="text-sm font-semibold text-muted-foreground">
+            Customer
+          </h3>
+          <p className="mt-1 text-sm">
+            {request.customer_name}
+            <br />
+            {request.phone}
+            {request.email ? (
+              <>
+                <br />
+                {request.email}
+              </>
+            ) : null}
+          </p>
+        </div>
+
+        <div>
+          <h3 className="text-sm font-semibold text-muted-foreground">
+            Requirements
+          </h3>
+          <p className="mt-1 whitespace-pre-line text-sm">
+            {request.requirements}
+          </p>
+        </div>
+      </div>
+
+      {request.service_details ? (
+        <details className="shop-section">
+          <summary className="cursor-pointer text-sm font-semibold text-primary">
+            Structured details
+          </summary>
+          <pre className="mt-2 overflow-x-auto rounded bg-muted p-3 text-xs">
+            {JSON.stringify(request.service_details, null, 2)}
+          </pre>
+        </details>
+      ) : null}
+
+      <div className="shop-form-grid shop-section">
+        <div className="shop-field">
+          <label htmlFor={`status-${request.id}`}>Status</label>
+          <select
+            id={`status-${request.id}`}
+            className="shop-select"
+            value={status}
+            onChange={(event) => setStatus(event.target.value)}
+          >
+            {REQUEST_STATUSES.map((item) => (
+              <option key={item} value={item}>
+                {formatStatusLabel(item)}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="shop-field">
+          <label htmlFor={`quote-${request.id}`}>Quote (₹)</label>
+          <input
+            id={`quote-${request.id}`}
+            className="shop-input"
+            type="number"
+            min="0"
+            step="0.01"
+            value={quote}
+            onChange={(event) => setQuote(event.target.value)}
+            placeholder="Leave blank to keep current"
+          />
+        </div>
+      </div>
+
+      <div className="shop-field mt-4">
+        <label htmlFor={`notes-${request.id}`}>Staff notes</label>
+        <textarea
+          id={`notes-${request.id}`}
+          className="shop-textarea"
+          rows={2}
+          value={notes}
+          onChange={(event) => setNotes(event.target.value)}
+          placeholder="Internal staff notes…"
+        />
+      </div>
+
+      <Button
+        className="shop-section"
+        disabled={updating}
+        onClick={() => void onSave(request, status, quote, notes)}
+      >
+        <Save aria-hidden="true" /> {updating ? 'Saving…' : 'Save request'}
+      </Button>
+    </article>
+  )
 }
 
 function ServiceRequestsDashboardPage() {
   const { user, token, loading: authLoading } = useAuth()
 
   const [requests, setRequests] = useState<ServiceRequest[]>([])
+  const [services, setServices] = useState<Service[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
-  const [updatingId, setUpdatingId] = useState<number | null>(
-    null,
-  )
+  const [updatingId, setUpdatingId] = useState<number | null>(null)
 
   useEffect(() => {
     async function loadRequests() {
@@ -46,22 +183,19 @@ function ServiceRequestsDashboardPage() {
         return
       }
 
+      if (user.role !== 'staff' && user.role !== 'admin') {
+        setLoading(false)
+        return
+      }
+
       try {
         setError('')
-
-        /*
-         * The current backend endpoint is customer-scoped.
-         * Until a staff-list endpoint exists, do not pretend
-         * this endpoint returns every customer's request.
-         */
-        if (user.role !== 'staff' && user.role !== 'admin') {
-          setLoading(false)
-          return
-        }
-
-        const data = await getAllServiceRequests(token)
-
-        setRequests(data)
+        const [requestsData, servicesData] = await Promise.all([
+          getAllServiceRequests(token),
+          getServices().catch(() => [] as Service[]),
+        ])
+        setRequests(requestsData)
+        setServices(servicesData)
       } catch (err) {
         setError(
           err instanceof Error
@@ -74,18 +208,25 @@ function ServiceRequestsDashboardPage() {
     }
 
     if (!authLoading) {
-      loadRequests()
+      void loadRequests()
     }
   }, [token, user, authLoading])
 
-  async function handleUpdate(
+  async function handleSave(
     request: ServiceRequest,
     status: string,
     quotedAmount: string,
     staffNotes: string,
   ) {
-    if (!token) {
-      return
+    if (!token) return
+
+    let quotePaise: number | null = null
+    if (quotedAmount.trim() !== '') {
+      quotePaise = Math.round(Number(quotedAmount) * 100)
+      if (!Number.isFinite(quotePaise) || quotePaise < 0) {
+        setError('Enter a valid quote in rupees.')
+        return
+      }
     }
 
     try {
@@ -96,27 +237,19 @@ function ServiceRequestsDashboardPage() {
         request.id,
         {
           status,
-          quoted_amount:
-            quotedAmount.trim() === ''
-              ? null
-              : Math.round(
-                  Number(quotedAmount) * 100,
-                ),
+          quoted_amount: quotePaise,
           staff_notes: staffNotes.trim() || null,
         },
         token,
       )
 
       setRequests((current) =>
-        current.map((item) =>
-          item.id === updated.id ? updated : item,
-        ),
+        current.map((item) => (item.id === updated.id ? updated : item)),
       )
+      toast.success(`Request #${request.id} saved`)
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : 'Unable to update service request',
+        err instanceof Error ? err.message : 'Unable to update service request',
       )
     } finally {
       setUpdatingId(null)
@@ -125,14 +258,8 @@ function ServiceRequestsDashboardPage() {
 
   if (authLoading || loading) {
     return (
-      <div className="min-h-screen bg-gray-50">
-        <Navbar />
-
-        <main className="mx-auto max-w-7xl px-6 py-12">
-          <p className="text-gray-500">
-            Loading service requests...
-          </p>
-        </main>
+      <div className="shop-page">
+        <div className="shop-loading">Loading requests…</div>
       </div>
     )
   }
@@ -146,220 +273,45 @@ function ServiceRequestsDashboardPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 text-gray-900">
-      <Navbar />
+    <div className="shop-page">
+      <PageTitle
+        eyebrow="Staff workspace"
+        title="Service requests"
+        description="Review requirements, add a quote, and record staff notes."
+      />
 
-      <main className="mx-auto max-w-7xl px-6 py-10">
-        <div>
-          <h1 className="text-3xl font-bold">
-            Service Requests
-          </h1>
+      <StaffNavigation />
 
-          <p className="mt-2 text-gray-500">
-            Review and manage customer service requests.
-          </p>
+      {error ? (
+        <div className="shop-form-error mb-4" role="alert">
+          {error}
         </div>
+      ) : null}
 
-        <Link
-          to="/dashboard"
-          className="font-medium text-blue-600 hover:text-blue-700"
-        >
-          Orders Dashboard
-        </Link>
-
-        {error && (
-          <div className="mt-6 rounded-lg border border-red-200 bg-red-50 p-4 text-red-700">
-            {error}
-          </div>
-        )}
-
-        {requests.length === 0 ? (
-          <div className="mt-10 rounded-xl border bg-white p-10 text-center shadow-sm">
-            <h2 className="text-xl font-bold">
-              No service requests
-            </h2>
-
-            <p className="mt-2 text-gray-500">
-              There are currently no requests available.
-            </p>
-          </div>
-        ) : (
-          <div className="mt-10 space-y-6">
-            {requests.map((request) => (
-              <RequestCard
+      {requests.length === 0 ? (
+        <EmptyState
+          title="No service requests"
+          description="New customer requests will appear here."
+        />
+      ) : (
+        <div className="shop-form-stack">
+          {requests.map((request) => {
+            const serviceName =
+              services.find((s) => s.id === request.service_id)?.name ??
+              `Service #${request.service_id}`
+            return (
+              <RequestWorkCard
                 key={request.id}
                 request={request}
+                serviceName={serviceName}
                 updating={updatingId === request.id}
-                onUpdate={handleUpdate}
+                onSave={handleSave}
               />
-            ))}
-          </div>
-        )}
-
-        <Link
-          to="/"
-          className="mt-8 inline-block font-medium text-blue-600 hover:text-blue-700"
-        >
-          ← Back to Store
-        </Link>
-      </main>
+            )
+          })}
+        </div>
+      )}
     </div>
-  )
-}
-
-function RequestCard({
-  request,
-  updating,
-  onUpdate,
-}: {
-  request: ServiceRequest
-  updating: boolean
-  onUpdate: (
-    request: ServiceRequest,
-    status: string,
-    quotedAmount: string,
-    staffNotes: string,
-  ) => Promise<void>
-}) {
-  const [status, setStatus] = useState(request.status)
-  const [quotedAmount, setQuotedAmount] = useState(
-    request.quoted_amount === null
-      ? ''
-      : (request.quoted_amount / 100).toFixed(2),
-  )
-  const [staffNotes, setStaffNotes] = useState(
-    request.staff_notes ?? '',
-  )
-
-  return (
-    <article className="rounded-xl border bg-white p-6 shadow-sm">
-      <div className="flex flex-col justify-between gap-4 lg:flex-row lg:items-start">
-        <div>
-          <p className="text-sm text-gray-500">
-            Request #{request.id}
-          </p>
-
-          <h2 className="mt-1 text-xl font-bold">
-            Service #{request.service_id}
-          </h2>
-        </div>
-
-        <span className="w-fit rounded-full bg-blue-50 px-3 py-1 text-sm font-medium text-blue-700">
-          {formatStatus(request.status)}
-        </span>
-      </div>
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
-        <div>
-          <h3 className="font-semibold">
-            Customer
-          </h3>
-
-          <div className="mt-2 text-sm text-gray-600">
-            <p>{request.customer_name}</p>
-            <p>{request.phone}</p>
-
-            {request.email && (
-              <p>{request.email}</p>
-            )}
-          </div>
-        </div>
-
-        <div>
-          <h3 className="font-semibold">
-            Requirements
-          </h3>
-
-          <p className="mt-2 whitespace-pre-line text-sm text-gray-600">
-            {request.requirements}
-          </p>
-        </div>
-      </div>
-
-      <div className="mt-6 grid gap-5 border-t pt-6 md:grid-cols-3">
-        <div>
-          <label
-            htmlFor={`status-${request.id}`}
-            className="block text-sm font-semibold"
-          >
-            Status
-          </label>
-
-          <select
-            id={`status-${request.id}`}
-            value={status}
-            onChange={(event) =>
-              setStatus(event.target.value)
-            }
-            className="mt-2 w-full rounded-lg border px-3 py-2"
-          >
-            {REQUEST_STATUSES.map((item) => (
-              <option key={item} value={item}>
-                {formatStatus(item)}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label
-            htmlFor={`quote-${request.id}`}
-            className="block text-sm font-semibold"
-          >
-            Quote (₹)
-          </label>
-
-          <input
-            id={`quote-${request.id}`}
-            type="number"
-            min="0"
-            step="0.01"
-            value={quotedAmount}
-            onChange={(event) =>
-              setQuotedAmount(event.target.value)
-            }
-            className="mt-2 w-full rounded-lg border px-3 py-2"
-            placeholder="e.g. 150"
-          />
-        </div>
-
-        <div>
-          <label
-            htmlFor={`notes-${request.id}`}
-            className="block text-sm font-semibold"
-          >
-            Staff Notes
-          </label>
-
-          <textarea
-            id={`notes-${request.id}`}
-            value={staffNotes}
-            onChange={(event) =>
-              setStaffNotes(event.target.value)
-            }
-            rows={3}
-            className="mt-2 w-full rounded-lg border px-3 py-2"
-            placeholder="Internal/customer-facing notes..."
-          />
-        </div>
-      </div>
-
-      <button
-        type="button"
-        disabled={updating}
-        onClick={() =>
-          onUpdate(
-            request,
-            status,
-            quotedAmount,
-            staffNotes,
-          )
-        }
-        className="mt-6 rounded-lg bg-blue-600 px-6 py-3 font-semibold text-white hover:bg-blue-700 disabled:cursor-not-allowed disabled:bg-blue-300"
-      >
-        {updating ? 'Saving...' : 'Save Changes'}
-      </button>
-    </article>
   )
 }
 

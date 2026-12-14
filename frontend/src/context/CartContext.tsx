@@ -5,6 +5,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { toast } from 'sonner'
 
 import { useAuth } from './AuthContext'
 import { CartContext, type CartItem, type Product } from './CartContextValue'
@@ -84,13 +85,25 @@ export function CartProvider({
 
     const key = getCartKey(userId)
 
-    localStorage.setItem(
-      key,
-      JSON.stringify(items),
-    )
+    localStorage.setItem(key, JSON.stringify(items))
   }, [items, userId, authLoading])
 
   function addToCart(product: Product) {
+    if (!product.is_active || product.stock_quantity < 1) {
+      toast.error('This item is currently unavailable.')
+      return
+    }
+
+    const existing = items.find((item) => item.product.id === product.id)
+    if (existing && existing.quantity >= product.stock_quantity) {
+      toast.error('You’ve reached the available stock for this item.')
+      return
+    }
+
+    if (!existing) {
+      toast.success(`${product.name} added to your cart.`)
+    }
+
     setItems((currentItems) => {
       const existingItem = currentItems.find(
         (item) => item.product.id === product.id,
@@ -122,16 +135,11 @@ export function CartProvider({
 
   function removeFromCart(productId: number) {
     setItems((currentItems) =>
-      currentItems.filter(
-        (item) => item.product.id !== productId,
-      ),
+      currentItems.filter((item) => item.product.id !== productId),
     )
   }
 
-  function updateQuantity(
-    productId: number,
-    quantity: number,
-  ) {
+  function updateQuantity(productId: number, quantity: number) {
     setItems((currentItems) =>
       currentItems
         .map((item) => {
@@ -158,20 +166,14 @@ export function CartProvider({
   }
 
   const totalItems = useMemo(
-    () =>
-      items.reduce(
-        (total, item) => total + item.quantity,
-        0,
-      ),
+    () => items.reduce((total, item) => total + item.quantity, 0),
     [items],
   )
 
   const totalAmount = useMemo(
     () =>
       items.reduce(
-        (total, item) =>
-          total +
-          item.product.price * item.quantity,
+        (total, item) => total + item.product.price * item.quantity,
         0,
       ),
     [items],
@@ -187,10 +189,5 @@ export function CartProvider({
     totalAmount,
   }
 
-  return (
-    <CartContext.Provider value={value}>
-      {children}
-    </CartContext.Provider>
-  )
+  return <CartContext.Provider value={value}>{children}</CartContext.Provider>
 }
-
