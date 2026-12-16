@@ -2,6 +2,7 @@ from typing import Any
 
 import pytest
 
+from app.core.time import utc_now
 from app.models.user import User
 from app.schemas.enquiry import EnquiryCreate, EnquiryStaffUpdate
 from app.services.enquiry_service import (
@@ -342,6 +343,7 @@ def test_create_enquiry_authenticated(customer_client, db_session):
         full_name="Enquiry User",
         role="customer",
         is_active=True,
+        email_verified_at=utc_now(),
     )
 
     db_session.add(user)

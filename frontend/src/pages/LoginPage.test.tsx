@@ -3,7 +3,9 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { AuthProvider } from '../context/AuthContext';
 import LoginPage from '../pages/LoginPage';
-import { login, getCurrentUser } from '../api/auth';
+import { login, getCurrentUser, resendVerification } from '../api/auth';
+import { ApiError } from '../api/client';
+import type { User } from '../api/types';
 
 // Mock localStorage
 const localStorageMock = {
@@ -21,17 +23,21 @@ Object.defineProperty(window, 'localStorage', {
 vi.mock('../api/auth', () => ({
   login: vi.fn(),
   getCurrentUser: vi.fn(),
+  resendVerification: vi.fn(),
 }));
 
 const mockLogin = vi.mocked(login);
 const mockGetCurrentUser = vi.mocked(getCurrentUser);
+const mockResendVerification = vi.mocked(resendVerification);
 
-const mockUser = {
+const mockUser: User = {
   id: 1,
   email: 'user@example.com',
   full_name: 'Test User',
+  phone: '+919876543210',
   role: 'customer',
   is_active: true,
+  email_verified_at: '2026-01-01T00:00:00Z',
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
 };
@@ -43,6 +49,7 @@ const renderLoginPage = () => {
         <Routes>
           <Route path="/" element={<div>Home Page</div>} />
           <Route path="/login" element={<LoginPage />} />
+          <Route path="/verify-email" element={<div>Verify Email Page</div>} />
         </Routes>
       </AuthProvider>
     </MemoryRouter>
@@ -109,5 +116,23 @@ describe('LoginPage', () => {
 
     expect(await screen.findByText('Invalid email or password')).toBeInTheDocument();
     expect(screen.queryByText('Home Page')).not.toBeInTheDocument();
+  });
+
+  it('redirects unverified users without automatically resending an OTP', async () => {
+    mockLogin.mockRejectedValue(
+      new ApiError('Please verify your email before signing in', 403),
+    );
+
+    renderLoginPage();
+    fireEvent.change(screen.getByLabelText(/Email/i), {
+      target: { value: 'user@example.com' },
+    });
+    fireEvent.change(screen.getByLabelText(/Password/i), {
+      target: { value: 'secret123' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Login' }));
+
+    expect(await screen.findByText('Verify Email Page')).toBeInTheDocument();
+    expect(mockResendVerification).not.toHaveBeenCalled();
   });
 });

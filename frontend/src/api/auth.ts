@@ -10,11 +10,24 @@ interface RegisterRequest {
   email: string
   password: string
   full_name: string
+  phone: string
 }
 
-interface ForgotPasswordRequest {
+interface OTPVerificationRequest {
+  email: string
+  otp: string
+}
+
+interface ChangePasswordRequest {
+  current_password: string
+  new_password: string
+}
+
+interface EmailAddressRequest {
   email: string
 }
+
+type ForgotPasswordRequest = EmailAddressRequest
 
 interface ResetPasswordRequest {
   token: string
@@ -25,13 +38,13 @@ interface AdminUserCreate {
   email: string
   password: string
   full_name: string
-  role: 'customer' | 'staff' | 'admin'
+  role: 'staff' | 'admin'
 }
 
 interface AdminUserUpdate {
   email?: string
   full_name?: string
-  role?: 'customer' | 'staff' | 'admin'
+  role?: 'staff' | 'admin'
   is_active?: boolean
 }
 
@@ -88,6 +101,35 @@ export function forgotPassword(data: ForgotPasswordRequest) {
 export function resetPassword(data: ResetPasswordRequest) {
   return apiRequest<void>('/auth/reset-password', {
     method: 'POST',
+    body: JSON.stringify(data),
+  })
+}
+
+export function verifyEmail(data: OTPVerificationRequest) {
+  return apiRequest<TokenResponse>('/auth/verify-email', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
+}
+
+export function resendVerification(data: EmailAddressRequest) {
+  return apiRequest<void>('/auth/resend-verification', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
+}
+
+export function verifyResetOTP(data: OTPVerificationRequest) {
+  return apiRequest<{ reset_token: string }>('/auth/verify-reset-otp', {
+    method: 'POST',
+    body: JSON.stringify(data),
+  })
+}
+
+export function changePassword(data: ChangePasswordRequest, token: string) {
+  return apiRequest<void>('/auth/change-password', {
+    method: 'POST',
+    token,
     body: JSON.stringify(data),
   })
 }

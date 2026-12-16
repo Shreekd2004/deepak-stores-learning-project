@@ -23,8 +23,8 @@ const REQUEST_STATUSES = [
   'submitted',
   'reviewing',
   'quoted',
+  'approved',
   'in_progress',
-  'ready',
   'completed',
   'cancelled',
 ]

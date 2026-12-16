@@ -1,13 +1,14 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Boolean, DateTime, String
+from sqlalchemy import Boolean, DateTime, Integer, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.core.time import utc_now
 from app.db.database import Base
 
 if TYPE_CHECKING:
+    from app.models.email_otp import EmailOTP
     from app.models.order import Order
     from app.models.password_reset_token import PasswordResetToken
 
@@ -33,6 +34,23 @@ class User(Base):
 
     full_name: Mapped[str] = mapped_column(
         String(150),
+        nullable=False,
+    )
+
+    phone: Mapped[str | None] = mapped_column(
+        String(20),
+        nullable=True,
+    )
+
+    email_verified_at: Mapped[datetime | None] = mapped_column(
+        DateTime,
+        nullable=True,
+    )
+
+    auth_version: Mapped[int] = mapped_column(
+        Integer,
+        default=0,
+        server_default="0",
         nullable=False,
     )
 
@@ -66,5 +84,9 @@ class User(Base):
     )
 
     password_reset_tokens: Mapped[list["PasswordResetToken"]] = relationship(
+        back_populates="user",
+    )
+
+    email_otps: Mapped[list["EmailOTP"]] = relationship(
         back_populates="user",
     )

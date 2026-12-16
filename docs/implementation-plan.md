@@ -71,12 +71,12 @@ Do not put slow file processing in the request-response path. Create the request
 
 ## Phase 5: Accounts, Enquiries, and Administration
 
-1. Implement customer registration, login, logout, password reset, and protected pages.
-2. Add staff and admin roles with authorisation tests.
+1. Implement customer registration, login, logout, password reset, and protected pages. Include required registration phone numbers, OTP email verification for new and existing accounts, OTP password reset, authenticated password changes, and session invalidation after password changes. **Repository implementation added 2026-12-15; real Gmail delivery requires SMTP App Password configuration and manual acceptance.** Registration now keeps initial OTP generation and verification inline on `/register`.
+2. Add staff and admin roles with authorisation tests. Admin user management creates staff/admin accounts only, verifies them inline with email OTP, and treats customer records as read-only. Admin onboarding must not replace the current admin browser session.
 3. Build recharge, bank-assistance, and insurance-assistance forms with privacy disclaimers.
 4. Build admin CRUD for catalogue and services.
 5. Add inventory adjustments, low-stock indicators, audit logging, and an operational dashboard.
-6. Add rate limiting and anti-spam protection to public forms.
+6. Add rate limiting and anti-spam protection to public forms. Email verification and resend limits use per-email buckets with broader IP ceilings so separate accounts do not consume one another's allowance.
 
 Deliverable: staff can run daily operations from the website.
 

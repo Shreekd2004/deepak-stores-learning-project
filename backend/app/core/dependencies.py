@@ -33,8 +33,9 @@ def get_current_user(
             )
 
         user_id = int(user_id)
+        auth_version = int(payload.get("ver", 0))
 
-    except (jwt.InvalidTokenError, ValueError):
+    except (jwt.InvalidTokenError, TypeError, ValueError):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid authentication token",
@@ -51,6 +52,12 @@ def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="User not found",
+        )
+
+    if user.email_verified_at is None or user.auth_version != auth_version:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid authentication token",
         )
 
     return user
@@ -80,16 +87,26 @@ def get_optional_current_user(
             return None
 
         user_id = int(user_id)
+        auth_version = int(payload.get("ver", 0))
 
-    except (jwt.InvalidTokenError, ValueError):
+    except (jwt.InvalidTokenError, TypeError, ValueError):
         return None
 
-    return db.scalar(
+    user = db.scalar(
         select(User).where(
             User.id == user_id,
             User.is_active,
         )
     )
+
+    if (
+        user is None
+        or user.email_verified_at is None
+        or user.auth_version != auth_version
+    ):
+        return None
+
+    return user
 
 
 def require_admin(

@@ -1,5 +1,7 @@
 import os
 
+os.environ["ENVIRONMENT"] = "test"
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, text
@@ -7,6 +9,7 @@ from sqlalchemy.orm import sessionmaker
 
 from app.core.rate_limit import limiter
 from app.core.security import hash_password
+from app.core.time import utc_now
 from app.db.database import get_db
 from app.main import app
 from app.models.category import Category
@@ -36,6 +39,19 @@ def reset_rate_limiter():
     yield
 
 
+@pytest.fixture(autouse=True)
+def prevent_auth_email_delivery(monkeypatch):
+    # API/service tests use an isolated database and must never send real email.
+    monkeypatch.setattr(
+        "app.services.auth_service.queue_auth_otp",
+        lambda otp_id, code: None,
+    )
+    monkeypatch.setattr(
+        "app.services.password_reset_service.queue_auth_otp",
+        lambda otp_id, code: None,
+    )
+
+
 @pytest.fixture
 def db_session():
     connection = test_engine.connect()
@@ -43,6 +59,7 @@ def db_session():
     # Start with a completely clean test database.
     tables = [
         "audit_logs",
+        "email_otps",
         "password_reset_tokens",
         "uploads",
         "service_requests",
@@ -94,6 +111,7 @@ def admin_user(db_session):
         full_name="Test Admin",
         role="admin",
         is_active=True,
+        email_verified_at=utc_now(),
     )
 
     db_session.add(user)
@@ -149,6 +167,7 @@ def customer_client(db_session):
         full_name="Test Customer",
         role="customer",
         is_active=True,
+        email_verified_at=utc_now(),
     )
 
     db_session.add(user)
@@ -183,6 +202,7 @@ def staff_client(db_session):
         full_name="Test Staff",
         role="staff",
         is_active=True,
+        email_verified_at=utc_now(),
     )
 
     db_session.add(user)

@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { MemoryRouter, Routes, Route } from 'react-router-dom';
 import { PrivateRoute } from './PrivateRoute';
 import { useAuth } from '../context/AuthContext';
+import type { User } from '../api/types';
 
 // Mock AuthContext so we can control useAuth directly
 vi.mock('../context/AuthContext', () => ({
@@ -11,17 +12,19 @@ vi.mock('../context/AuthContext', () => ({
 
 const mockUseAuth = vi.mocked(useAuth);
 
-const adminUser = {
+const adminUser: User = {
   id: 1,
   email: 'admin@example.com',
   full_name: 'Admin User',
+  phone: null,
   role: 'admin',
   is_active: true,
+  email_verified_at: '2026-01-01T00:00:00Z',
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
 };
 
-const customerUser = {
+const customerUser: User = {
   ...adminUser,
   id: 2,
   email: 'customer@example.com',

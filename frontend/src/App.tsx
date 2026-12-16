@@ -1,9 +1,4 @@
-import {
-  BrowserRouter,
-  Navigate,
-  Route,
-  Routes,
-} from 'react-router-dom'
+import { BrowserRouter, Route, Routes } from 'react-router-dom'
 
 import { PrivateRoute } from './components/PrivateRoute'
 import { StoreShell } from './components/StoreShell'
@@ -16,6 +11,7 @@ import AuditLogsPage from './pages/AuditLogsPage'
 import CartPage from './pages/CartPage'
 import CataloguePage from './pages/CataloguePage'
 import CategoryPage from './pages/CategoryPage'
+import ChangePasswordPage from './pages/ChangePasswordPage'
 import CheckoutPage from './pages/CheckoutPage'
 import DashboardPage from './pages/DashboardPage'
 import EnquiriesDashboardPage from './pages/EnquiriesDashboardPage'
@@ -26,6 +22,7 @@ import LoginPage from './pages/LoginPage'
 import MyEnquiriesPage from './pages/MyEnquiriesPage'
 import MyOrdersPage from './pages/MyOrdersPage'
 import MyServiceRequestsPage from './pages/MyServiceRequestsPage'
+import NotFoundPage from './pages/NotFoundPage'
 import NotificationsDashboardPage from './pages/NotificationsDashboardPage'
 import OrderSuccessPage from './pages/OrderSuccessPage'
 import ProductDetailsPage from './pages/ProductDetailsPage'
@@ -36,6 +33,7 @@ import ServiceRequestPage from './pages/ServiceRequestPage'
 import ServiceRequestSuccessPage from './pages/ServiceRequestSuccessPage'
 import ServiceRequestsDashboardPage from './pages/ServiceRequestsDashboardPage'
 import ServicesPage from './pages/ServicesPage'
+import VerifyEmailPage from './pages/VerifyEmailPage'
 
 function App() {
   return (
@@ -63,6 +61,7 @@ function App() {
           <Route path="/categories/:categoryId" element={<CategoryPage />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
+          <Route path="/verify-email" element={<VerifyEmailPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />
           <Route path="/reset-password" element={<ResetPasswordPage />} />
 
@@ -79,6 +78,7 @@ function App() {
               <PrivateRoute allowedRoles={['customer', 'admin', 'staff']} />
             }
           >
+            <Route path="/change-password" element={<ChangePasswordPage />} />
             <Route path="/my-orders" element={<MyOrdersPage />} />
             <Route
               path="/my-service-requests"
@@ -120,7 +120,7 @@ function App() {
             element={<OrderSuccessPage />}
           />
 
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<NotFoundPage />} />
         </Routes>
       </StoreShell>
       <Toaster position="top-right" closeButton richColors />

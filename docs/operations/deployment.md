@@ -50,6 +50,13 @@ Edit `.env` and set at minimum:
 | `REDIS_URL` | `redis://redis:6379/0` |
 | `CORS_ORIGINS` | `https://your-domain.example` only |
 | `VITE_API_URL` | `https://your-domain.example` |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | Gmail sender and its Google App Password; required for verification/reset OTPs |
+| `SMTP_FROM_EMAIL` | Sender address shown in authentication emails |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USE_TLS` | Gmail defaults: `smtp.gmail.com`, `587`, `true` |
+
+Configure and test SMTP before applying the email-verification migration.
+Every existing account is unverified after that migration and needs a working
+OTP email plus Celery worker to sign in again.
 
 Edit `deploy/nginx/default.conf`: replace `deepak-stores.example.com` with
 your real domain.

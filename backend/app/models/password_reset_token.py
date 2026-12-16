@@ -22,7 +22,10 @@ class PasswordResetToken(Base):
         index=True,
     )
 
-    token: Mapped[str] = mapped_column(
+    # The database column keeps its original name for a backwards-compatible
+    # migration, but only a SHA-256 digest of each new token is stored.
+    token_hash: Mapped[str] = mapped_column(
+        "token",
         String(64),
         unique=True,
         nullable=False,

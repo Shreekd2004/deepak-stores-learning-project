@@ -13,3 +13,10 @@ notifications table or staff list shows failed entries.
    not be sent twice — verify only one confirmation exists per order/request
    before resending.
 5. Chronic failures that block other tasks: see the queue-backlog runbook.
+
+For missing verification or password-reset OTPs, check for failed
+`auth_email_verification_otp` or `auth_password_reset_otp` events, confirm the
+Gmail App Password is current, and verify the worker is running. OTPs are never
+stored in notification payloads or written to application logs. After fixing
+SMTP, the user can request a new OTP; do not try to recover an old OTP from the
+database because only its hash is stored.

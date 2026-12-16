@@ -1,11 +1,9 @@
 from sqlalchemy.orm import Session
 
-from app.core.security import hash_password
 from app.db.database import SessionLocal
 from app.models.category import Category
 from app.models.product import Product
 from app.models.service import Service
-from app.models.user import User
 
 
 def seed(db: Session | None = None) -> None:
@@ -15,24 +13,6 @@ def seed(db: Session | None = None) -> None:
         db = SessionLocal()
 
     try:
-        # ------------------------------------------------------------------
-        # Admin
-        # ------------------------------------------------------------------
-
-        admin = db.query(User).filter(User.email == "admin@deepakstores.com").first()
-
-        if not admin:
-            admin = User(
-                email="admin@deepakstores.com",
-                password_hash=hash_password("admin123"),
-                full_name="Deepak Admin",
-                role="admin",
-                is_active=True,
-            )
-
-            db.add(admin)
-            db.flush()
-
         # ------------------------------------------------------------------
         # Categories
         # ------------------------------------------------------------------

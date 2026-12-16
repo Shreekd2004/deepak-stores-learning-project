@@ -13,6 +13,7 @@ import {
 } from '../api/auth'
 import type { User } from '../api/types'
 import { AdminNavigation } from '../components/AdminNav'
+import { EmailOtpForm } from '../components/EmailOtpForm'
 import {
   EmptyState,
   PageTitle,
@@ -26,7 +27,7 @@ interface FormState {
   email: string
   password: string
   full_name: string
-  role: 'customer' | 'staff' | 'admin'
+  role: 'staff' | 'admin'
   is_active: boolean
 }
 
@@ -55,6 +56,7 @@ function AdminUsersPage() {
   const [editingId, setEditingId] = useState<number | null>(null)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [saving, setSaving] = useState(false)
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null)
 
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState('')
@@ -104,24 +106,28 @@ function AdminUsersPage() {
   }, [authLoading, loadUsers])
 
   function startEdit(target: User) {
+    if (target.role === 'customer') return
+
+    setPendingEmail(null)
     setEditingId(target.id)
     setForm({
       email: target.email,
       password: '',
       full_name: target.full_name,
-      role: target.role as 'customer' | 'staff' | 'admin',
+      role: target.role as 'staff' | 'admin',
       is_active: target.is_active,
     })
   }
 
   function resetForm() {
+    setPendingEmail(null)
     setEditingId(null)
     setForm(EMPTY_FORM)
   }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!token) return
+    if (!token || saving) return
 
     try {
       setSaving(true)
@@ -142,23 +148,27 @@ function AdminUsersPage() {
           },
           token,
         )
-        setMessage(`Account created for ${created.email}.`)
-        toast.success(`Created ${created.role} account`)
-      } else {
-        await updateUser(
-          editingId,
-          {
-            email: form.email.trim(),
-            full_name: form.full_name.trim(),
-            role: form.role,
-            is_active: form.is_active,
-          },
-          token,
+        setPendingEmail(created.email)
+        setMessage(
+          `OTP sent to ${created.email}. Verify it now to finish creating the ${created.role} account.`,
         )
-        setMessage(`Updated ${form.email.trim()}.`)
-        toast.success('User updated')
+        toast.success('Verification OTP sent')
+        await loadUsers()
+        return
       }
 
+      await updateUser(
+        editingId,
+        {
+          email: form.email.trim(),
+          full_name: form.full_name.trim(),
+          role: form.role,
+          is_active: form.is_active,
+        },
+        token,
+      )
+      setMessage(`Updated ${form.email.trim()}.`)
+      toast.success('User updated')
       resetForm()
       await loadUsers()
     } catch (err) {
@@ -168,10 +178,19 @@ function AdminUsersPage() {
     }
   }
 
-  async function changeRole(
-    userId: number,
-    newRole: 'customer' | 'staff' | 'admin',
-  ) {
+  async function handleVerified() {
+    if (!pendingEmail) return
+
+    const verifiedEmail = pendingEmail
+    // The verified account's token must not replace the current admin session.
+    resetForm()
+    setError('')
+    setMessage(`${verifiedEmail} is verified and ready to sign in.`)
+    toast.success('Account verified')
+    await loadUsers()
+  }
+
+  async function changeRole(userId: number, newRole: 'staff' | 'admin') {
     if (!token) return
     try {
       setError('')
@@ -184,7 +203,9 @@ function AdminUsersPage() {
   }
 
   async function toggleActive(target: User) {
-    if (!token) return
+    if (!token || target.role === 'customer' || target.id === currentUser?.id) {
+      return
+    }
     try {
       setError('')
       await updateUser(target.id, { is_active: !target.is_active }, token)
@@ -212,7 +233,7 @@ function AdminUsersPage() {
       <PageTitle
         eyebrow="Admin"
         title="Manage users"
-        description="Create staff or customer accounts, assign shop roles, and activate or deactivate accounts."
+        description="Create and verify staff or admin accounts. Customer accounts are self-registered and read-only here."
       />
 
       <AdminNavigation />
@@ -230,8 +251,22 @@ function AdminUsersPage() {
       ) : null}
 
       <Surface>
-        <h2>{editingId === null ? 'Add user / staff account' : 'Edit user'}</h2>
-        <form className="shop-form-stack shop-section" onSubmit={handleSubmit}>
+        <h2>
+          {pendingEmail
+            ? 'Verify new account'
+            : editingId === null
+              ? 'Add staff / admin account'
+              : 'Edit staff / admin account'}
+        </h2>
+        {pendingEmail ? (
+          <EmailOtpForm
+            email={pendingEmail}
+            idPrefix="admin-user-verify"
+            initialResendCooldown={60}
+            onVerified={handleVerified}
+          />
+        ) : (
+          <form className="shop-form-stack shop-section" onSubmit={handleSubmit}>
           <div className="shop-form-grid">
             <div className="shop-field">
               <label htmlFor="user-full-name">Full name</label>
@@ -252,20 +287,32 @@ function AdminUsersPage() {
 
             <div className="shop-field">
               <label htmlFor="user-email">Email</label>
-              <input
-                id="user-email"
-                className="shop-input"
-                type="email"
-                required
-                maxLength={255}
-                value={form.email}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    email: event.target.value,
-                  }))
-                }
-              />
+              <div className="shop-inline-actions">
+                <input
+                  id="user-email"
+                  className="shop-input flex-1"
+                  type="email"
+                  required
+                  maxLength={255}
+                  value={form.email}
+                  onChange={(event) =>
+                    setForm((current) => ({
+                      ...current,
+                      email: event.target.value,
+                    }))
+                  }
+                />
+                {editingId === null ? (
+                  <Button type="submit" disabled={saving}>
+                    {saving ? 'Sending OTP…' : 'Generate OTP'}
+                  </Button>
+                ) : null}
+              </div>
+              {editingId === null ? (
+                <span className="shop-field-hint">
+                  Complete all fields before generating the first OTP.
+                </span>
+              ) : null}
             </div>
 
             <div className="shop-field">
@@ -274,6 +321,7 @@ function AdminUsersPage() {
                 id="user-role"
                 className="shop-select"
                 value={form.role}
+                disabled={editingId !== null && editingId === currentUser?.id}
                 onChange={(event) =>
                   setForm((current) => ({
                     ...current,
@@ -281,7 +329,6 @@ function AdminUsersPage() {
                   }))
                 }
               >
-                <option value="customer">Customer</option>
                 <option value="staff">Staff</option>
                 <option value="admin">Admin</option>
               </select>
@@ -311,6 +358,7 @@ function AdminUsersPage() {
                 <input
                   type="checkbox"
                   checked={form.is_active}
+                  disabled={editingId !== null && editingId === currentUser?.id}
                   onChange={(event) =>
                     setForm((current) => ({
                       ...current,
@@ -323,21 +371,18 @@ function AdminUsersPage() {
             )}
           </div>
 
-          <div className="shop-form-actions">
-            <Button type="submit" disabled={saving}>
-              {saving
-                ? 'Saving…'
-                : editingId === null
-                  ? 'Create user'
-                  : 'Save changes'}
-            </Button>
-            {editingId !== null ? (
+          {editingId !== null ? (
+            <div className="shop-form-actions">
+              <Button type="submit" disabled={saving}>
+                {saving ? 'Saving…' : 'Save changes'}
+              </Button>
               <Button type="button" variant="outline" onClick={resetForm}>
                 Cancel
               </Button>
-            ) : null}
-          </div>
-        </form>
+            </div>
+          ) : null}
+          </form>
+        )}
       </Surface>
 
       <section className="shop-section">
@@ -412,54 +457,65 @@ function AdminUsersPage() {
                         <div className="shop-tiny-note">{managed.email}</div>
                       </td>
                       <td>
-                        <select
-                          className="shop-select"
-                          aria-label={`Role for ${managed.email}`}
-                          value={
-                            managed.role as 'customer' | 'staff' | 'admin'
-                          }
-                          disabled={managed.id === currentUser?.id}
-                          onChange={(event) =>
-                            void changeRole(
-                              managed.id,
-                              event.target.value as
-                                | 'customer'
-                                | 'staff'
-                                | 'admin',
-                            )
-                          }
-                        >
-                          <option value="customer">Customer</option>
-                          <option value="staff">Staff</option>
-                          <option value="admin">Admin</option>
-                        </select>
+                        {managed.role === 'customer' ? (
+                          <span>Customer</span>
+                        ) : (
+                          <select
+                            className="shop-select"
+                            aria-label={`Role for ${managed.email}`}
+                            value={managed.role as 'staff' | 'admin'}
+                            disabled={managed.id === currentUser?.id}
+                            onChange={(event) =>
+                              void changeRole(
+                                managed.id,
+                                event.target.value as 'staff' | 'admin',
+                              )
+                            }
+                          >
+                            <option value="staff">Staff</option>
+                            <option value="admin">Admin</option>
+                          </select>
+                        )}
                       </td>
                       <td>
-                        <StatusPill
-                          tone={managed.is_active ? 'good' : 'neutral'}
-                        >
-                          {managed.is_active ? 'Active' : 'Inactive'}
-                        </StatusPill>
+                        <div className="shop-inline-actions">
+                          <StatusPill
+                            tone={managed.is_active ? 'good' : 'neutral'}
+                          >
+                            {managed.is_active ? 'Active' : 'Inactive'}
+                          </StatusPill>
+                          <StatusPill
+                            tone={managed.email_verified_at ? 'good' : 'neutral'}
+                          >
+                            {managed.email_verified_at
+                              ? 'Email verified'
+                              : 'Verification pending'}
+                          </StatusPill>
+                        </div>
                       </td>
                       <td>{displayDate(managed.created_at)}</td>
                       <td>
-                        <div className="shop-actions-cell">
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => startEdit(managed)}
-                          >
-                            Edit
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            disabled={managed.id === currentUser?.id}
-                            onClick={() => void toggleActive(managed)}
-                          >
-                            {managed.is_active ? 'Deactivate' : 'Activate'}
-                          </Button>
-                        </div>
+                        {managed.role === 'customer' ? (
+                          <span className="shop-tiny-note">Read-only</span>
+                        ) : (
+                          <div className="shop-actions-cell">
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => startEdit(managed)}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={managed.id === currentUser?.id}
+                              onClick={() => void toggleActive(managed)}
+                            >
+                              {managed.is_active ? 'Deactivate' : 'Activate'}
+                            </Button>
+                          </div>
+                        )}
                       </td>
                     </tr>
                   ))}

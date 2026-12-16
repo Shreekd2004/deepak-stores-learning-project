@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 
 import { getCurrentUser, login } from '../api/auth'
+import { ApiError } from '../api/client'
 import { Button } from '../components/ui/button'
 import { useAuth } from '../context/AuthContext'
 
@@ -36,6 +37,16 @@ function LoginPage() {
 
       navigate(redirectTo, { replace: true })
     } catch (err) {
+      if (
+        err instanceof ApiError &&
+        err.status === 403 &&
+        err.message === 'Please verify your email before signing in'
+      ) {
+        navigate('/verify-email', {
+          state: { email: email.trim(), otpSent: false },
+        })
+        return
+      }
       setError(err instanceof Error ? err.message : 'Unable to login')
     } finally {
       setLoading(false)
@@ -52,6 +63,12 @@ function LoginPage() {
         <p className="shop-page-description">
           Sign in to place pickup orders and follow your requests.
         </p>
+
+        {(location.state as { message?: string } | null)?.message ? (
+          <div className="shop-form-success shop-section" role="status">
+            {(location.state as { message: string }).message}
+          </div>
+        ) : null}
 
         {error ? (
           <div className="shop-form-error shop-section" role="alert">
@@ -102,6 +119,10 @@ function LoginPage() {
           New to the shop?{' '}
           <Link className="shop-text-link" to="/register">
             Create an account
+          </Link>
+          {' · '}
+          <Link className="shop-text-link" to="/verify-email">
+            Verify email
           </Link>
         </p>
       </section>

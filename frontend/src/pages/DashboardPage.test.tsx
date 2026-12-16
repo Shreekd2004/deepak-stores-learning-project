@@ -4,6 +4,7 @@ import { MemoryRouter } from 'react-router-dom';
 import DashboardPage from './DashboardPage';
 import { useAuth } from '../context/AuthContext';
 import { getDashboardStats } from '../api/admin';
+import type { User } from '../api/types';
 import '../api/orders';
 
 // Mock AuthContext so we can control useAuth directly
@@ -28,12 +29,14 @@ vi.mock('../api/orders', () => ({
 const mockUseAuth = vi.mocked(useAuth);
 const mockGetDashboardStats = vi.mocked(getDashboardStats);
 
-const adminUser = {
+const adminUser: User = {
   id: 1,
   email: 'admin@example.com',
   full_name: 'Admin User',
+  phone: null,
   role: 'admin',
   is_active: true,
+  email_verified_at: '2026-01-01T00:00:00Z',
   created_at: '2026-01-01T00:00:00Z',
   updated_at: '2026-01-01T00:00:00Z',
 };

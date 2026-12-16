@@ -63,7 +63,8 @@ PostgreSQL is required because Redis is not a relational source of truth.
 
 | Table | Key fields |
 | --- | --- |
-| `users` | id, name, email, phone, password_hash, role, is_active, created_at |
+| `users` | id, name, email, phone, password_hash, role, is_active, email_verified_at, auth_version, created_at |
+| `email_otps` | id, user_id, purpose, code_hash, expires_at, attempts, consumed_at, created_at |
 | `categories` | id, name, slug, description, is_active, sort_order |
 | `products` | id, category_id, name, slug, sku, description, price_paise, stock_quantity, is_active, is_featured |
 | `product_images` | id, product_id, storage_key, alt_text, sort_order |
@@ -105,6 +106,12 @@ Use UUID primary keys for public-facing resources. Add sequential internal numbe
 - `POST /api/v1/auth/register`
 - `POST /api/v1/auth/login`
 - `POST /api/v1/auth/logout` — added in Phase 5.5 (stateless JWT; client-side invalidation)
+- `POST /api/v1/auth/verify-email`
+- `POST /api/v1/auth/resend-verification`
+- `POST /api/v1/auth/forgot-password`
+- `POST /api/v1/auth/verify-reset-otp`
+- `POST /api/v1/auth/reset-password`
+- `POST /api/v1/auth/change-password` — authenticated; requires the current password
 - `GET /api/v1/me/orders` — implemented as `GET /api/v1/orders`
 - `GET /api/v1/me/service-requests` — implemented as `GET /api/v1/services/requests`
 
@@ -116,6 +123,8 @@ Use UUID primary keys for public-facing resources. Add sequential internal numbe
 - `POST /api/v1/admin/service-requests/{id}/quote`
 - Inventory adjustment endpoint with a mandatory reason.
 - `GET /api/v1/admin/audit-logs`
+- `GET /api/v1/auth/admin/users` and `POST /api/v1/auth/admin/users` — admin-only; creation is restricted to staff/admin roles and issues an email-verification OTP.
+- `PATCH /api/v1/auth/admin/users/{id}` and `DELETE /api/v1/auth/admin/users/{id}` — admin-only for staff/admin records; customers are read-only and DELETE remains a soft deactivation.
 
 Every list endpoint uses pagination. Define `page`, `page_size`, `search`, `status`, `sort`, and `order` early. **Known debt (Phase 5.5):** staff list endpoints (`/orders/admin/all`, `/enquiries/admin/all`, `/services/requests/admin/all`, `/notifications/admin/all`) are currently unpaginated — paginate them before production.
 
@@ -125,7 +134,12 @@ Every list endpoint uses pagination. Define `page`, `page_size`, `search`, `stat
 - Prefer secure HTTP-only browser-session cookies. Configure `Secure`, `HttpOnly`, and `SameSite` in production.
 - Validate every input on the server.
 - Authorise every protected endpoint and uploaded-file access.
-- Rate-limit login, registration, upload, and public enquiry endpoints using Redis.
+- Rate-limit login, registration, OTP, upload, and public enquiry endpoints using Redis outside tests. Email verification uses 10 requests/minute per normalized email plus a 60/minute IP ceiling; resend uses 3 requests/hour per normalized email plus a 30/hour IP ceiling.
+- Require email verification for every account. Registration collects a phone number, but phone numbers are not SMS-verified in Version 1. Customer registration and admin staff/admin onboarding generate the first OTP with the pending account and verify inline; admin verification must not replace the current admin session.
+- Authentication OTPs are six digits, expire after 10 minutes, allow five attempts, have a 60-second resend cooldown, and are stored only as hashes. Verification and password-reset OTPs have separate purposes.
+- Password-reset OTP verification issues a 15-minute, single-use reset token; only its SHA-256 hash is stored. OTP and token consumption use row locking where required.
+- Include a per-user authentication version in JWTs. Password changes and resets increment it so previously issued tokens stop working.
+- Send authentication OTPs through Celery with Gmail SMTP. Never log plaintext OTPs, passwords, reset tokens, or SMTP credentials.
 - Configure CORS for deployed frontend origins only.
 - Set upload limits and plan file scanning before staff download when a scanner is added.
 - Store secrets in environment variables or a deployment secret manager.

@@ -1,5 +1,6 @@
 from app.models.audit_log import AuditLog
 from app.models.category import Category
+from app.models.email_otp import EmailOTP
 from app.models.enquiry import Enquiry
 from app.models.notification import NotificationAudit
 from app.models.order import Order
@@ -16,6 +17,7 @@ from app.models.user import User
 __all__ = [
     "AuditLog",
     "Category",
+    "EmailOTP",
     "NotificationAudit",
     "Order",
     "OrderItem",

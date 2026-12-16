@@ -20,13 +20,13 @@ import {
 import { Button } from '../components/ui/button'
 import { useAuth } from '../context/AuthContext'
 
-const ORDER_STATUSES = [
-  'pending_confirmation',
-  'confirmed',
-  'ready_for_pickup',
-  'completed',
-  'cancelled',
-]
+const ORDER_STATUS_TRANSITIONS: Record<string, string[]> = {
+  pending_confirmation: ['confirmed', 'cancelled'],
+  confirmed: ['ready_for_pickup', 'cancelled'],
+  ready_for_pickup: ['completed'],
+  completed: [],
+  cancelled: [],
+}
 
 function DashboardPage() {
   const { user, token, loading: authLoading } = useAuth()
@@ -254,12 +254,19 @@ function DashboardPage() {
                         className="shop-select"
                         aria-label={`Update order #${order.id} status`}
                         value={order.status}
-                        disabled={updatingOrderId === order.id}
+                        disabled={
+                          updatingOrderId === order.id ||
+                          (ORDER_STATUS_TRANSITIONS[order.status]?.length ?? 0) ===
+                            0
+                        }
                         onChange={(event) =>
                           void handleStatusChange(order.id, event.target.value)
                         }
                       >
-                        {ORDER_STATUSES.map((status) => (
+                        {[
+                          order.status,
+                          ...(ORDER_STATUS_TRANSITIONS[order.status] ?? []),
+                        ].map((status) => (
                           <option key={status} value={status}>
                             {formatStatusLabel(status)}
                           </option>

@@ -75,9 +75,10 @@ function ServiceRequestPage() {
     ? SERVICE_DETAIL_FIELDS[service.flow_type]
     : undefined
 
-  const requiresFileUpload =
+  const supportsFileUpload =
     service?.flow_type === 'printing' ||
     service?.flow_type === 'binding' ||
+    service?.flow_type === 'photocopying' ||
     service?.flow_type === 'tshirt'
 
   useEffect(() => {
@@ -122,12 +123,24 @@ function ServiceRequestPage() {
 
       const value = detailValues[field.name]
 
-      if (
-        value === undefined ||
-        value === '' ||
-        (field.type === 'number' && Number.isNaN(Number(value)))
-      ) {
+      const missing = value === undefined || value === ''
+
+      if (field.required && missing) {
         return `Please fill in “${field.label}”.`
+      }
+
+      if (field.type === 'number' && !missing) {
+        const numericValue = Number(value)
+
+        if (!Number.isInteger(numericValue)) {
+          return `Please enter a whole number for “${field.label}”.`
+        }
+        if (field.min !== undefined && numericValue < field.min) {
+          return `“${field.label}” must be at least ${field.min}.`
+        }
+        if (field.max !== undefined && numericValue > field.max) {
+          return `“${field.label}” must be no more than ${field.max}.`
+        }
       }
     }
 
@@ -207,11 +220,6 @@ function ServiceRequestPage() {
       return
     }
 
-    if (requiresFileUpload && !selectedFile) {
-      setError('Choose the artwork or document for this service request.')
-      return
-    }
-
     try {
       setSubmitting(true)
       setError('')
@@ -225,13 +233,12 @@ function ServiceRequestPage() {
           email: email.trim() || undefined,
           requirements: requirements.trim(),
           desired_completion_time: desiredCompletionTime || undefined,
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          service_details: buildServiceDetailsPayload() as any,
+          service_details: buildServiceDetailsPayload(),
         },
         token ?? undefined,
       )
 
-      if (requiresFileUpload && selectedFile) {
+      if (supportsFileUpload && selectedFile) {
         try {
           await uploadServiceRequestFile(
             request.id,
@@ -407,6 +414,8 @@ function ServiceRequestPage() {
                           className="shop-input"
                           type={field.type === 'number' ? 'number' : 'text'}
                           min={field.min}
+                          max={field.max}
+                          step={field.type === 'number' ? 1 : undefined}
                           required={field.required}
                           value={String(detailValues[field.name] ?? '')}
                           onChange={(event) =>
@@ -431,18 +440,16 @@ function ServiceRequestPage() {
               />
             </Field>
 
-            {requiresFileUpload ? (
+            {supportsFileUpload ? (
               <Field
                 label="Artwork or document"
-                hint="PDF, JPEG, or PNG · up to 10 MB"
-                required
+                hint="Optional · PDF, JPEG, or PNG · up to 10 MB"
               >
                 <input
                   className="shop-input"
                   type="file"
                   accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
                   onChange={handleFileChange}
-                  required
                 />
                 {selectedFile ? (
                   <span className="shop-inline-meta">

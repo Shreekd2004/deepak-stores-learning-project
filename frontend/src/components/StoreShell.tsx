@@ -1,4 +1,5 @@
 import {
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -125,6 +126,17 @@ export function StoreShell({ children }: { children: ReactNode }) {
                   </Link>
                 </Button>
                 <Button
+                  asChild
+                  variant="ghost"
+                  size="sm"
+                  className="shop-account-link"
+                >
+                  <Link to="/change-password">
+                    <KeyRound aria-hidden="true" />
+                    <span>Password</span>
+                  </Link>
+                </Button>
+                <Button
                   variant="ghost"
                   size="icon"
                   onClick={handleSignOut}
@@ -213,6 +225,13 @@ export function StoreShell({ children }: { children: ReactNode }) {
                     Manage catalogue
                   </Link>
                 ) : null}
+                <Link
+                  to="/change-password"
+                  className="shop-mobile-link"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  Change password
+                </Link>
                 <Button
                   variant="outline"
                   onClick={handleSignOut}

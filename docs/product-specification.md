@@ -61,7 +61,9 @@ Mobile recharge, bank account opening assistance, and life insurance policy assi
 
 ### Customer
 
-- Create an account or sign in.
+- Create an account with full name, email, phone number, and password.
+- Verify the account email with a one-time code before signing in.
+- Reset a forgotten password with an emailed one-time code, or change the password after signing in by confirming the current password.
 - Manage profile and saved contact details.
 - See orders, service requests, quotes, and statuses.
 - Download only their own uploaded files where appropriate.
@@ -76,7 +78,9 @@ Mobile recharge, bank account opening assistance, and life insurance policy assi
 ### Admin
 
 - Has all staff access.
-- Manages users, products, categories, pricing, services, shop settings, and staff accounts.
+- Manages products, categories, pricing, services, shop settings, and staff accounts.
+- Creates and edits staff or admin accounts only, with email OTP verification during new-account onboarding.
+- Can search and view customer accounts, but customer accounts are self-registered and completely read-only in admin user management.
 - Views the operational dashboard and audit history.
 
 Use role-based access control. Never rely on a hidden frontend button for authorisation.

@@ -1,9 +1,13 @@
+export type UserRole = 'customer' | 'staff' | 'admin'
+
 export interface User {
   id: number
   email: string
   full_name: string
-  role: string
+  phone: string | null
+  role: UserRole
   is_active: boolean
+  email_verified_at: string | null
   created_at: string
   updated_at: string
 }
@@ -148,6 +152,8 @@ export type ServiceDetails =
   | PhotocopyingDetails
   | TshirtDetails
 
+export type ServiceDetailValue = string | number | boolean
+
 export interface ServiceRequestCreate {
   service_id: number
   website?: string
@@ -156,7 +162,7 @@ export interface ServiceRequestCreate {
   email?: string
   requirements: string
   desired_completion_time?: string
-  service_details?: ServiceDetails
+  service_details?: ServiceDetails | Record<string, ServiceDetailValue>
 }
 
 export interface ServiceRequest {

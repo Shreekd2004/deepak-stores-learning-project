@@ -38,6 +38,8 @@ cd deepak-stores-learning-project
 # Copy environment file
 cp .env.example .env
 # Edit .env and set a secure JWT_SECRET_KEY (min 32 characters)
+# For real account-verification and password-reset OTPs, also configure
+# the Gmail SMTP settings described in "Authentication email" below.
 
 # Start all services (API, frontend, worker, beat, PostgreSQL, Redis, RabbitMQ)
 docker compose up --build
@@ -199,6 +201,60 @@ deepak-stores/
 | `CORS_ORIGINS` | Comma-separated allowed frontend origins | No |
 | `POSTGRES_USER` / `POSTGRES_PASSWORD` / `POSTGRES_DB` | Production database credentials (`docker-compose.prod.yml`) | Prod only |
 | `VITE_API_URL` | Public API origin baked into the production frontend build | Prod only |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_USE_TLS` | Gmail SMTP connection settings | For real OTPs |
+| `SMTP_USERNAME` / `SMTP_PASSWORD` | Gmail sender and Google App Password | For real OTPs |
+| `SMTP_FROM_EMAIL` | From address for authentication email | For real OTPs |
+| `SMTP_TIMEOUT_SECONDS` | SMTP connection timeout (default: 10) | No |
+| `OTP_EXPIRY_MINUTES` | OTP lifetime (default: 10) | No |
+| `OTP_MAX_ATTEMPTS` | Maximum verification attempts (default: 5) | No |
+| `OTP_RESEND_COOLDOWN_SECONDS` | Delay between OTP requests (default: 60) | No |
+| `PASSWORD_RESET_TOKEN_EXPIRE_MINUTES` | Post-OTP reset-token lifetime (default: 15) | No |
+
+## Authentication email
+
+Registration requires a phone number and email OTP verification. The Generate
+OTP button validates the complete registration form, sends the first code, and
+opens inline verification on `/register`. Existing accounts must also verify
+before signing in; the standalone `/verify-email` page remains available and
+login never resends an OTP automatically. Forgot-password uses an emailed OTP
+followed by a new-password form; signed-in users can change their password
+after confirming the current password. Password changes and resets invalidate
+previously issued login tokens.
+
+Admins can create only staff or admin accounts. The admin onboarding form sends
+an initial OTP and verifies it inline without replacing the current admin
+session. Customer records are visible but completely read-only in admin user
+management. The catalogue seed does not create a default admin or credentials.
+
+Email verification allows 10 requests per minute per email and 60 per minute
+per IP. Resending allows 3 requests per hour per email and 30 per hour per IP,
+with the configured 60-second per-account cooldown still applied. Repeated
+clicks and automatic resend-on-login are disabled to avoid consuming these
+limits accidentally.
+
+To send real OTPs with the configured Gmail sender:
+
+1. Enable 2-Step Verification on the sender's Google account.
+2. Create a Google **App Password** for this application. Do not use the normal
+   Gmail password and do not commit the App Password.
+3. Set these values in the local or deployment `.env`:
+
+   ```dotenv
+   SMTP_HOST=smtp.gmail.com
+   SMTP_PORT=587
+   SMTP_USERNAME=deepakstores2000@gmail.com
+   SMTP_PASSWORD=your-google-app-password
+   SMTP_FROM_EMAIL=deepakstores2000@gmail.com
+   SMTP_USE_TLS=true
+   ```
+
+4. Run the Celery worker along with the API. Authentication email is queued
+   through RabbitMQ; automated tests mock SMTP and never send real messages.
+
+Configure SMTP before enforcing the verification migration in a deployed
+environment, or existing users will be unable to receive their verification
+codes. Order/service/enquiry notification tasks remain separate from this real
+authentication-email flow.
 
 ## Database Migrations
 
@@ -258,8 +314,14 @@ cd backend && uv run python ../scripts/load_test.py --duration 30 --users 10
 - `POST /api/v1/service-requests` - Create service request (auth required)
 - `POST /api/v1/uploads` - Upload file (auth required)
 - `POST /api/v1/enquiries` - Submit enquiry
-- `POST /api/v1/auth/register` - Register
-- `POST /api/v1/auth/login` - Login
+- `POST /api/v1/auth/register` - Register with phone and request email-verification OTP
+- `POST /api/v1/auth/login` - Login (verified email required)
+- `POST /api/v1/auth/verify-email` - Verify registration OTP and sign in
+- `POST /api/v1/auth/resend-verification` - Request another verification OTP
+- `POST /api/v1/auth/forgot-password` - Request a password-reset OTP
+- `POST /api/v1/auth/verify-reset-otp` - Verify reset OTP and receive a short-lived reset token
+- `POST /api/v1/auth/reset-password` - Set a new password with the reset token
+- `POST /api/v1/auth/change-password` - Change password while signed in
 - `GET /api/v1/me/orders` - Current user's orders
 - `GET /api/v1/me/service-requests` - Current user's service requests
 
@@ -268,6 +330,13 @@ cd backend && uv run python ../scripts/load_test.py --duration 30 --users 10
 - `PATCH /api/v1/orders/{id}/status` - Update order status
 - `GET /api/v1/admin/dashboard` - Dashboard stats
 - CRUD endpoints for products, categories, services
+
+### User administration (admin only)
+- `GET /api/v1/auth/admin/users` - Search and paginate customer/staff/admin accounts
+- `POST /api/v1/auth/admin/users` - Create an unverified staff/admin account and send its first OTP
+- `PATCH /api/v1/auth/admin/users/{id}` - Edit staff/admin accounts only
+- `DELETE /api/v1/auth/admin/users/{id}` - Soft-deactivate staff/admin accounts only
+- `POST /api/v1/auth/verify-email` - Complete inline onboarding; admin UI discards the new user's token
 
 ## Development Workflow
 

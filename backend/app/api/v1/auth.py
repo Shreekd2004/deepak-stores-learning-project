@@ -3,7 +3,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user, require_admin
-from app.core.rate_limit import limiter
+from app.core.rate_limit import (
+    get_email_rate_limit_key,
+    limiter,
+    set_email_rate_limit_key,
+)
 from app.core.security import create_access_token, hash_password
 from app.db.database import get_db
 from app.models.user import User
@@ -11,20 +15,29 @@ from app.schemas.auth import (
     AdminUserCreate,
     AdminUserListResponse,
     AdminUserUpdate,
+    ChangePasswordRequest,
     ForgotPasswordRequest,
     LoginRequest,
+    PasswordResetTokenResponse,
     RegisterRequest,
+    ResendVerificationRequest,
     ResetPasswordRequest,
     TokenResponse,
     UserResponse,
+    VerifyEmailRequest,
+    VerifyPasswordResetOTPRequest,
 )
 from app.services.auth_service import (
     authenticate_user,
+    change_user_password,
     register_user,
+    request_email_verification,
+    verify_email_address,
 )
 from app.services.password_reset_service import (
     request_password_reset,
     reset_password,
+    verify_password_reset_otp,
 )
 
 router = APIRouter(
@@ -58,6 +71,50 @@ def register(
 
 
 @router.post(
+    "/verify-email",
+    response_model=TokenResponse,
+)
+@limiter.limit("60 per minute")
+@limiter.limit("10 per minute", key_func=get_email_rate_limit_key)
+def verify_email(
+    request: Request,
+    request_data: VerifyEmailRequest,
+    _rate_limit_key: None = Depends(set_email_rate_limit_key),
+    db: Session = Depends(get_db),
+):
+    user = verify_email_address(db=db, request_data=request_data)
+    if user is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired OTP",
+        )
+
+    return {
+        "access_token": create_access_token(
+            user_id=user.id,
+            auth_version=user.auth_version,
+        ),
+        "token_type": "bearer",
+    }
+
+
+@router.post(
+    "/resend-verification",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+@limiter.limit("30 per hour")
+@limiter.limit("3 per hour", key_func=get_email_rate_limit_key)
+def resend_verification(
+    request: Request,
+    request_data: ResendVerificationRequest,
+    _rate_limit_key: None = Depends(set_email_rate_limit_key),
+    db: Session = Depends(get_db),
+):
+    request_email_verification(db=db, request_data=request_data)
+    return None
+
+
+@router.post(
     "/login",
     response_model=TokenResponse,
 )
@@ -79,8 +136,15 @@ def login(
             detail="Invalid email or password",
         )
 
+    if user.email_verified_at is None:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Please verify your email before signing in",
+        )
+
     access_token = create_access_token(
         user_id=user.id,
+        auth_version=user.auth_version,
     )
 
     return {
@@ -108,6 +172,31 @@ def get_me(
     current_user: User = Depends(get_current_user),
 ):
     return current_user
+
+
+@router.post(
+    "/change-password",
+    status_code=status.HTTP_204_NO_CONTENT,
+)
+@limiter.limit("5 per hour")
+def change_password(
+    request: Request,
+    request_data: ChangePasswordRequest,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    try:
+        change_user_password(
+            db=db,
+            user=current_user,
+            request_data=request_data,
+        )
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(error),
+        ) from error
+    return None
 
 
 @router.get(
@@ -194,12 +283,17 @@ def create_user(
         email=user_data.email,
         password_hash=hash_password(user_data.password),
         full_name=user_data.full_name,
+        phone=user_data.phone,
         role=user_data.role,
     )
 
     db.add(user)
     db.commit()
     db.refresh(user)
+    request_email_verification(
+        db=db,
+        request_data=ResendVerificationRequest(email=user.email),
+    )
 
     return user
 
@@ -207,12 +301,12 @@ def create_user(
 @router.patch(
     "/admin/users/{user_id}",
     response_model=UserResponse,
-    dependencies=[Depends(require_admin)],
 )
 def update_user(
     user_id: int,
     user_data: AdminUserUpdate,
     db: Session = Depends(get_db),
+    current_user: User = Depends(require_admin),
 ):
     user = db.scalar(select(User).where(User.id == user_id))
 
@@ -222,7 +316,27 @@ def update_user(
             detail="User not found",
         )
 
+    if user.role == "customer":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Customer accounts are read-only",
+        )
+
     update_data = user_data.model_dump(exclude_unset=True)
+
+    if user.id == current_user.id:
+        if "role" in update_data and update_data["role"] != user.role:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot change your own role",
+            )
+        if update_data.get("is_active") is False:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Cannot deactivate your own account",
+            )
+
+    email_changed = "email" in update_data and update_data["email"] != user.email
 
     if "email" in update_data:
         existing_user = db.scalar(
@@ -243,8 +357,18 @@ def update_user(
     for field, value in update_data.items():
         setattr(user, field, value)
 
+    if email_changed:
+        user.email_verified_at = None
+        user.auth_version += 1
+
     db.commit()
     db.refresh(user)
+
+    if email_changed:
+        request_email_verification(
+            db=db,
+            request_data=ResendVerificationRequest(email=user.email),
+        )
 
     return user
 
@@ -273,6 +397,12 @@ def delete_user(
             detail="Cannot delete your own account",
         )
 
+    if user.role == "customer":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Customer accounts are read-only",
+        )
+
     # Soft delete - deactivate instead of hard delete
     user.is_active = False
     db.commit()
@@ -293,6 +423,25 @@ def forgot_password(
 ):
     request_password_reset(db=db, request_data=request_data)
     return None
+
+
+@router.post(
+    "/verify-reset-otp",
+    response_model=PasswordResetTokenResponse,
+)
+@limiter.limit("10 per hour")
+def verify_reset_otp(
+    request: Request,
+    request_data: VerifyPasswordResetOTPRequest,
+    db: Session = Depends(get_db),
+):
+    reset_token = verify_password_reset_otp(db=db, request_data=request_data)
+    if reset_token is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid or expired OTP",
+        )
+    return {"reset_token": reset_token}
 
 
 @router.post(
